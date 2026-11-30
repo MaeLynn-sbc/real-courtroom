@@ -42,6 +42,7 @@ import { requireEmployee, requireEmployeeWithOpenShift, requirePermission } from
 import { toActionError } from "@/lib/errors";
 import { matchService } from "@/services/tournaments/match.service";
 import { tournamentService } from "@/services/tournaments/tournament.service";
+import { umpireService } from "@/services/tournaments/umpire.service";
 import { getUploadService } from "@/services/upload/upload-service.factory";
 import { PERMISSIONS } from "@/types/permissions";
 
@@ -819,5 +820,31 @@ export async function deleteMatchAction(
     return { error: null };
   } catch (error) {
     return { error: toActionError(error, { action: "deleteMatchAction", userId: authz.userId }) };
+  }
+}
+
+// Owner request (2026-11-30): the shared sign-in code for the umpire app
+// (/umpire). An empty string switches umpire scoring off and signs every
+// umpire out — see lib/umpire-session.ts.
+export async function setTournamentUmpireCodeAction(
+  tournamentId: string,
+  code: string,
+): Promise<TournamentActionState> {
+  const authz = await requireTournamentsManage();
+  if (!authz.ok) {
+    return { error: authz.error };
+  }
+  if (typeof code !== "string" || code.length > 40) {
+    return { error: "Use 4 to 12 letters or numbers for the umpire code." };
+  }
+
+  try {
+    await umpireService.setUmpireCode(tournamentId, code, authz.userId);
+    revalidateTournament(tournamentId);
+    return { error: null };
+  } catch (error) {
+    return {
+      error: toActionError(error, { action: "setTournamentUmpireCodeAction", userId: authz.userId }),
+    };
   }
 }

@@ -1,0 +1,1160 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+
+import {
+  umpireApplyOpAction,
+  umpireCancelScoringAction,
+  umpireFinishMatchAction,
+  umpireForfeitAction,
+  umpireGetMatchAction,
+  umpireStartScoringAction,
+} from "@/actions/umpire.actions";
+import { matchRoundLabel, teamName } from "@/features/umpire/lib/match-label";
+import type {
+  UmpireMatchView,
+  UmpireOp,
+  UmpireOpResult,
+} from "@/services/tournaments/umpire.service";
+import {
+  defaultTimeoutsPerGame,
+  endChangeDue,
+  eventError,
+  nextGameDefaults,
+  otherTeam,
+  rallyOutcome,
+  replay,
+  rightCourtPlayer,
+  scoreCall,
+  TIMEOUT_DURATION_MS,
+  type LiveMatchRecord,
+  type LiveState,
+  type PlayerIndex,
+  type TeamIndex,
+  type UmpireConfig,
+  type UmpireEvent,
+} from "@/services/tournaments/umpire-scoring";
+
+// The umpire's scoring pad. Owner request (2026-11-30): "encode live
+// scores. the basics, time out is 1 minute. will indicate who is the
+// [server]. the names. winners and scores."
+//
+// Every tap updates THIS screen immediately (the same pure scoring file
+// the server runs) and is then sent to the server in order. Venue wifi is
+// unreliable, so a tap that can't be sent stays queued and is retried —
+// the umpire keeps scoring and the screen says "Reconnecting". Nothing is
+// official until the server has it, which is why Finish waits for the
+// queue to drain.
+
+type StartGameEvent = Extract<UmpireEvent, { type: "START_GAME" }>;
+
+const FORMAT_STORAGE_KEY = "umpire-format-v1";
+const POLL_MS = 5_000;
+const RETRY_MS = 2_000;
+
+const OUTCOME_LABEL = {
+  POINT: "Point",
+  SECOND_SERVER: "2nd server",
+  SIDE_OUT: "Side out",
+} as const;
+
+function newOpId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function beep(frequency: number, durationMs: number): void {
+  try {
+    const AudioCtor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtor) {
+      return;
+    }
+    const context = new AudioCtor();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.frequency.value = frequency;
+    gain.gain.value = 0.2;
+    oscillator.connect(gain).connect(context.destination);
+    oscillator.start();
+    window.setTimeout(() => {
+      oscillator.stop();
+      void context.close();
+    }, durationMs);
+  } catch {
+    // Sound is a nicety; never let it break scoring.
+  }
+}
+
+function Choice<T extends string | number>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="font-jetbrains text-slate text-[11px] font-bold tracking-[0.18em] uppercase">
+        {label}
+      </span>
+      <div className="flex flex-wrap gap-2">
+        {options.map((option) => (
+          <button
+            key={String(option.value)}
+            type="button"
+            onClick={() => onChange(option.value)}
+            aria-pressed={option.value === value}
+            className={`min-h-12 flex-1 rounded-xl border px-3 py-2 text-base font-semibold ${
+              option.value === value
+                ? "bg-bone text-navy-900 border-bone"
+                : "border-line text-bone bg-navy-800"
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Modal({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      className="bg-navy-900/90 fixed inset-0 z-40 flex items-end justify-center p-4 sm:items-center"
+    >
+      <div className="bg-navy-800 border-line flex max-h-full w-full max-w-md flex-col gap-4 overflow-y-auto rounded-2xl border p-5">
+        <h2 className="font-display text-bone text-2xl font-extrabold uppercase">{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const PRIMARY =
+  "bg-green text-navy-900 min-h-14 rounded-xl px-4 text-lg font-bold disabled:opacity-50";
+const SECONDARY =
+  "border-line text-bone bg-navy-800 min-h-12 rounded-xl border px-4 text-base font-semibold disabled:opacity-40";
+
+function loadSavedFormat(): Partial<UmpireConfig> {
+  try {
+    const raw = window.localStorage.getItem(FORMAT_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Partial<UmpireConfig>) : {};
+  } catch {
+    return {};
+  }
+}
+
+// Who serves first, each team's starting server, and which side each team
+// is on. Asked before game 1 (with the match format) and again before
+// every later game (pre-filled: ends swapped, the other team serving).
+function GameSetup({
+  view,
+  doubles,
+  gameNumber,
+  defaults,
+  withFormat,
+  busy,
+  onStart,
+}: {
+  view: UmpireMatchView;
+  doubles: boolean;
+  gameNumber: number;
+  defaults: StartGameEvent;
+  withFormat: boolean;
+  busy: boolean;
+  onStart: (start: StartGameEvent, config: UmpireConfig) => void;
+}) {
+  const [pointsToWin, setPointsToWin] = useState<number>(11);
+  const [winBy, setWinBy] = useState<1 | 2>(2);
+  const [bestOf, setBestOf] = useState<number>(1);
+  const [timeoutsPerGame, setTimeoutsPerGame] = useState<number>(2);
+  const [servingTeam, setServingTeam] = useState<TeamIndex>(defaults.servingTeam);
+  const [firstServers, setFirstServers] = useState<[PlayerIndex, PlayerIndex]>(
+    defaults.firstServers,
+  );
+  const [leftTeam, setLeftTeam] = useState<TeamIndex>(defaults.leftTeam);
+
+  // The umpire's last format is almost always the next match's format too.
+  useEffect(() => {
+    if (!withFormat) {
+      return;
+    }
+    const saved = loadSavedFormat();
+    if (saved.pointsToWin) setPointsToWin(saved.pointsToWin);
+    if (saved.winBy) setWinBy(saved.winBy);
+    if (saved.bestOf) setBestOf(saved.bestOf);
+    if (typeof saved.timeoutsPerGame === "number") setTimeoutsPerGame(saved.timeoutsPerGame);
+  }, [withFormat]);
+
+  const teamOptions = ([0, 1] as const).map((index) => ({
+    value: index,
+    label: teamName(view.teams[index]),
+  }));
+
+  function handleStart() {
+    const config: UmpireConfig = { pointsToWin, winBy, bestOf, timeoutsPerGame, doubles };
+    if (withFormat) {
+      try {
+        window.localStorage.setItem(FORMAT_STORAGE_KEY, JSON.stringify(config));
+      } catch {
+        // Private mode — fine, it's only a convenience.
+      }
+    }
+    onStart({ type: "START_GAME", servingTeam, firstServers, leftTeam }, config);
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      {withFormat ? (
+        <>
+          <Choice
+            label="Game to"
+            value={pointsToWin}
+            onChange={(value) => {
+              setPointsToWin(value);
+              setTimeoutsPerGame(defaultTimeoutsPerGame(value));
+            }}
+            options={[11, 15, 21].map((value) => ({ value, label: String(value) }))}
+          />
+          <Choice
+            label="Win by"
+            value={winBy}
+            onChange={setWinBy}
+            options={[
+              { value: 2 as const, label: "2 points" },
+              { value: 1 as const, label: "1 point" },
+            ]}
+          />
+          <Choice
+            label="Match"
+            value={bestOf}
+            onChange={setBestOf}
+            options={[
+              { value: 1, label: "1 game" },
+              { value: 3, label: "Best of 3" },
+              { value: 5, label: "Best of 5" },
+            ]}
+          />
+          <Choice
+            label="Timeouts per team, per game (1 minute each)"
+            value={timeoutsPerGame}
+            onChange={setTimeoutsPerGame}
+            options={[0, 1, 2, 3].map((value) => ({ value, label: String(value) }))}
+          />
+        </>
+      ) : null}
+
+      <Choice
+        label={`Serves first — game ${gameNumber}`}
+        value={servingTeam}
+        onChange={setServingTeam}
+        options={teamOptions}
+      />
+
+      {doubles
+        ? ([0, 1] as const).map((team) => (
+            <Choice
+              key={team}
+              label={`Starting server — ${teamName(view.teams[team])}`}
+              value={firstServers[team]}
+              onChange={(player) =>
+                setFirstServers(team === 0 ? [player, firstServers[1]] : [firstServers[0], player])
+              }
+              options={(view.teams[team]?.players ?? []).map((name, index) => ({
+                value: index as PlayerIndex,
+                label: name,
+              }))}
+            />
+          ))
+        : null}
+
+      <Choice label="On your left" value={leftTeam} onChange={setLeftTeam} options={teamOptions} />
+
+      <button type="button" className={PRIMARY} disabled={busy} onClick={handleStart}>
+        {busy ? "Starting…" : `Start game ${gameNumber}`}
+      </button>
+    </div>
+  );
+}
+
+function TimeoutOverlay({
+  teamLabel,
+  endsAtLocal,
+  onResume,
+}: {
+  teamLabel: string;
+  endsAtLocal: number;
+  onResume: () => void;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  const warned = useRef(false);
+  const ended = useRef(false);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const remaining = Math.max(0, Math.ceil((endsAtLocal - now) / 1000));
+
+  useEffect(() => {
+    if (remaining <= 15 && remaining > 0 && !warned.current) {
+      warned.current = true;
+      beep(880, 300);
+    }
+    if (remaining === 0 && !ended.current) {
+      ended.current = true;
+      beep(1320, 900);
+    }
+  }, [remaining]);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Timeout"
+      className="bg-navy-900 fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 p-6 text-center"
+    >
+      <span className="font-jetbrains text-coral text-sm font-bold tracking-[0.22em] uppercase">
+        Timeout
+      </span>
+      <p className="text-bone text-2xl font-semibold">{teamLabel}</p>
+      <p
+        className={`font-display text-[min(40vw,220px)] leading-none font-extrabold tabular-nums ${
+          remaining <= 15 ? "text-coral" : "text-bone"
+        }`}
+        aria-live="off"
+      >
+        {remaining === 0
+          ? "0:00"
+          : `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`}
+      </p>
+      <p className="text-slate text-lg" role="status">
+        {remaining === 0
+          ? "Time in!"
+          : remaining <= 15
+            ? "15 seconds — call the players back"
+            : "1 minute timeout"}
+      </p>
+      <button type="button" className={`${PRIMARY} w-full max-w-sm`} onClick={onResume}>
+        Resume play
+      </button>
+    </div>
+  );
+}
+
+function CorrectScoreModal({
+  view,
+  config,
+  state,
+  onCancel,
+  onSave,
+}: {
+  view: UmpireMatchView;
+  config: UmpireConfig;
+  state: LiveState;
+  onCancel: () => void;
+  onSave: (event: Extract<UmpireEvent, { type: "ADJUST" }>) => void;
+}) {
+  const [score, setScore] = useState<[number, number]>([state.score[0], state.score[1]]);
+  const [servingTeam, setServingTeam] = useState<TeamIndex>(state.servingTeam);
+  const [serverNumber, setServerNumber] = useState<1 | 2>(state.serverNumber);
+  const [serverPlayer, setServerPlayer] = useState<PlayerIndex>(state.serverPlayer);
+
+  function bump(team: TeamIndex, delta: number) {
+    setScore((current) => {
+      const next: [number, number] = [current[0], current[1]];
+      next[team] = Math.max(0, Math.min(99, next[team] + delta));
+      return next;
+    });
+  }
+
+  return (
+    <Modal title="Correct the score">
+      {([0, 1] as const).map((team) => (
+        <div key={team} className="flex items-center justify-between gap-3">
+          <span className="text-bone text-base font-semibold">{teamName(view.teams[team])}</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className={SECONDARY}
+              onClick={() => bump(team, -1)}
+              aria-label={`Minus one, ${teamName(view.teams[team])}`}
+            >
+              −
+            </button>
+            <span className="font-display text-bone w-12 text-center text-4xl font-extrabold tabular-nums">
+              {score[team]}
+            </span>
+            <button
+              type="button"
+              className={SECONDARY}
+              onClick={() => bump(team, 1)}
+              aria-label={`Plus one, ${teamName(view.teams[team])}`}
+            >
+              +
+            </button>
+          </div>
+        </div>
+      ))}
+      <Choice
+        label="Serving team"
+        value={servingTeam}
+        onChange={(team) => {
+          setServingTeam(team);
+          setServerPlayer(0);
+        }}
+        options={([0, 1] as const).map((team) => ({
+          value: team,
+          label: teamName(view.teams[team]),
+        }))}
+      />
+      {config.doubles ? (
+        <>
+          <Choice
+            label="Server number"
+            value={serverNumber}
+            onChange={setServerNumber}
+            options={[
+              { value: 1 as const, label: "Server 1" },
+              { value: 2 as const, label: "Server 2" },
+            ]}
+          />
+          <Choice
+            label="Who is serving"
+            value={serverPlayer}
+            onChange={setServerPlayer}
+            options={(view.teams[servingTeam]?.players ?? []).map((name, index) => ({
+              value: index as PlayerIndex,
+              label: name,
+            }))}
+          />
+        </>
+      ) : null}
+      <div className="flex gap-2">
+        <button type="button" className={`${SECONDARY} flex-1`} onClick={onCancel}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className={`${PRIMARY} flex-1`}
+          onClick={() => onSave({ type: "ADJUST", score, servingTeam, serverNumber, serverPlayer })}
+        >
+          Save
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function TeamPanel({
+  view,
+  config,
+  state,
+  team,
+  disabled,
+  onRally,
+  onTimeout,
+}: {
+  view: UmpireMatchView;
+  config: UmpireConfig;
+  state: LiveState;
+  team: TeamIndex;
+  disabled: boolean;
+  onRally: () => void;
+  onTimeout: () => void;
+}) {
+  const isServing = state.servingTeam === team;
+  const players = view.teams[team]?.players ?? [];
+  const rightPlayer = rightCourtPlayer(state, team);
+  const timeoutsLeft = config.timeoutsPerGame - state.timeoutsUsed[team];
+  const outcome = rallyOutcome(config, state, team);
+
+  return (
+    <div
+      className={`flex min-w-0 flex-1 flex-col gap-3 rounded-2xl border-2 p-3 ${
+        isServing ? "border-green bg-navy-800" : "border-line bg-navy-800/60"
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span
+          className={`font-jetbrains text-[11px] font-bold tracking-[0.14em] uppercase ${
+            isServing ? "text-green" : "text-slate"
+          }`}
+        >
+          {isServing
+            ? config.doubles
+              ? `Serving · Server ${state.serverNumber}`
+              : "Serving"
+            : "Receiving"}
+        </span>
+        <span className="font-jetbrains text-slate text-[11px] tracking-[0.1em] uppercase">
+          Games {state.gamesWon[team]}
+        </span>
+      </div>
+
+      <ul className="flex flex-col gap-1">
+        {players.map((name, index) => {
+          const isServer = isServing && state.serverPlayer === index;
+          const isStartingServer = config.doubles && state.firstServers[team] === index;
+          return (
+            <li
+              key={index}
+              className={`flex flex-wrap items-center gap-x-2 rounded-lg px-2 py-1.5 text-base leading-tight ${
+                isServer ? "bg-green text-navy-900 font-bold" : "text-bone"
+              }`}
+            >
+              {/* Full width, wrapping — a name cut to "Juan D…" is no use
+                  to an umpire telling two partners apart. */}
+              <span className="w-full break-words">{name}</span>
+              {isStartingServer ? (
+                <span
+                  title="Starting server"
+                  className={`rounded px-1.5 text-[10px] font-bold tracking-wider uppercase ${
+                    isServer ? "bg-navy-900 text-green" : "bg-navy-700 text-slate"
+                  }`}
+                >
+                  1st
+                </span>
+              ) : null}
+              {config.doubles ? (
+                <span className={`font-jetbrains text-[11px] ${isServer ? "" : "text-slate"}`}>
+                  {rightPlayer === index ? "Right" : "Left"}
+                </span>
+              ) : null}
+              {isServer ? <span aria-label="serving">●</span> : null}
+            </li>
+          );
+        })}
+      </ul>
+
+      <p className="font-display text-bone text-center text-[min(22vw,120px)] leading-none font-extrabold tabular-nums">
+        {state.score[team]}
+      </p>
+
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onRally}
+        className={`flex min-h-24 flex-col items-center justify-center rounded-2xl text-xl font-extrabold uppercase active:scale-[0.98] disabled:opacity-50 ${
+          outcome === "POINT" ? "bg-green text-navy-900" : "bg-bone text-navy-900"
+        }`}
+      >
+        Won rally
+        <span className="text-sm font-semibold normal-case opacity-80">
+          {OUTCOME_LABEL[outcome]}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        disabled={disabled || timeoutsLeft <= 0}
+        onClick={onTimeout}
+        className={SECONDARY}
+      >
+        Timeout · {Math.max(0, timeoutsLeft)} left
+      </button>
+    </div>
+  );
+}
+
+export function UmpireScorer({ initialView }: { initialView: UmpireMatchView }) {
+  const matchId = initialView.id;
+  const [view, setView] = useState(initialView);
+  const [record, setRecord] = useState<LiveMatchRecord | null>(initialView.record);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [offline, setOffline] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [dialog, setDialog] = useState<"none" | "correct" | "more" | "forfeit" | "cancel">("none");
+
+  const recordRef = useRef(record);
+  const revRef = useRef(initialView.rev);
+  const queueRef = useRef<{ opId: string; op: UmpireOp }[]>([]);
+  const sendingRef = useRef(false);
+  // A timeout's countdown runs on THIS phone's clock from the moment it
+  // was tapped, so a phone whose clock is off by a minute still counts a
+  // true 60 seconds.
+  const timeoutEndsLocalRef = useRef<{ key: string; endsAt: number } | null>(null);
+
+  const adopt = useCallback((next: UmpireMatchView) => {
+    revRef.current = next.rev;
+    recordRef.current = next.record;
+    setView(next);
+    setRecord(next.record);
+  }, []);
+
+  const pump = useCallback(async () => {
+    if (sendingRef.current) {
+      return;
+    }
+    sendingRef.current = true;
+    while (queueRef.current.length > 0) {
+      const item = queueRef.current[0];
+      let result: UmpireOpResult;
+      try {
+        result = await umpireApplyOpAction(matchId, {
+          opId: item.opId,
+          baseRev: revRef.current,
+          op: item.op,
+        });
+      } catch {
+        // No connection. Keep the tap, keep the order, try again — the
+        // opId makes a tap that DID land (but whose reply was lost) a no-op.
+        setOffline(true);
+        await new Promise((resolve) => window.setTimeout(resolve, RETRY_MS));
+        continue;
+      }
+      setOffline(false);
+      if (result.ok) {
+        queueRef.current.shift();
+        revRef.current = result.view.rev;
+        setPendingCount(queueRef.current.length);
+        if (queueRef.current.length === 0) {
+          adopt(result.view);
+        }
+        continue;
+      }
+      // Rejected: drop everything queued behind it and show the truth.
+      queueRef.current = [];
+      setPendingCount(0);
+      if (result.conflict) {
+        adopt(result.view);
+        toast.message("This match was updated on another device — showing the latest score.");
+      } else {
+        toast.error(result.error);
+        try {
+          const fresh = await umpireGetMatchAction(matchId);
+          if (fresh.ok) {
+            adopt(fresh.view);
+          }
+        } catch {
+          // The poll below will catch up.
+        }
+      }
+    }
+    sendingRef.current = false;
+  }, [adopt, matchId]);
+
+  const dispatch = useCallback(
+    (op: UmpireOp) => {
+      const current = recordRef.current;
+      if (!current) {
+        return;
+      }
+      let events: UmpireEvent[];
+      if (op.kind === "undo") {
+        if (current.events.length <= 1) {
+          toast.message("Nothing to undo. To start over, use More → Cancel scoring.");
+          return;
+        }
+        events = current.events.slice(0, -1);
+      } else {
+        const state = replay(current.config, current.events);
+        const error = eventError(current.config, state, op.event);
+        if (error) {
+          toast.error(error);
+          return;
+        }
+        events = [...current.events, op.event];
+      }
+      const next: LiveMatchRecord = { ...current, events };
+      recordRef.current = next;
+      setRecord(next);
+      queueRef.current.push({ opId: newOpId(), op });
+      setPendingCount(queueRef.current.length);
+      void pump();
+    },
+    [pump],
+  );
+
+  // Pick up changes made elsewhere (a second phone, a staff correction) —
+  // but never while our own taps are still on their way.
+  useEffect(() => {
+    const timer = window.setInterval(async () => {
+      if (
+        document.visibilityState !== "visible" ||
+        sendingRef.current ||
+        queueRef.current.length > 0
+      ) {
+        return;
+      }
+      try {
+        const result = await umpireGetMatchAction(matchId);
+        if (
+          result.ok &&
+          !sendingRef.current &&
+          queueRef.current.length === 0 &&
+          (result.view.rev !== revRef.current || result.view.status !== view.status)
+        ) {
+          adopt(result.view);
+        }
+      } catch {
+        // Offline — nothing to do until it comes back.
+      }
+    }, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [adopt, matchId, view.status]);
+
+  // Don't let the phone sleep mid-match.
+  useEffect(() => {
+    let lock: { release: () => Promise<void> } | null = null;
+    const wakeLock = (
+      navigator as Navigator & {
+        wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> };
+      }
+    ).wakeLock;
+    async function acquire() {
+      try {
+        lock = (await wakeLock?.request("screen")) ?? null;
+      } catch {
+        lock = null;
+      }
+    }
+    function onVisible() {
+      if (document.visibilityState === "visible") {
+        void acquire();
+      }
+    }
+    void acquire();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      void lock?.release();
+    };
+  }, []);
+
+  async function runServerAction(work: () => Promise<UmpireOpResult>, successMessage?: string) {
+    setBusy(true);
+    try {
+      const result = await work();
+      if (result.ok) {
+        adopt(result.view);
+        if (successMessage) {
+          toast.success(successMessage);
+        }
+      } else if (result.conflict) {
+        adopt(result.view);
+        toast.message("This match was updated on another device — showing the latest.");
+      } else {
+        toast.error(result.error);
+      }
+    } catch {
+      toast.error("No connection. Check the wifi and try again.");
+    } finally {
+      setBusy(false);
+      setDialog("none");
+    }
+  }
+
+  const header = (
+    <header className="flex items-center justify-between gap-3">
+      <Link href="/umpire" className="text-slate text-sm underline underline-offset-4">
+        ← Matches
+      </Link>
+      <div className="min-w-0 text-right">
+        <p className="font-jetbrains text-slate truncate text-[11px] font-bold tracking-[0.14em] uppercase">
+          {view.categoryName} · {matchRoundLabel(view)}
+          {view.courtName ? ` · ${view.courtName}` : ""}
+        </p>
+        <p
+          role="status"
+          className={`font-jetbrains text-[11px] tracking-[0.1em] uppercase ${
+            offline ? "text-coral" : "text-slate"
+          }`}
+        >
+          {offline
+            ? `Reconnecting — ${pendingCount} saved on this phone`
+            : pendingCount > 0
+              ? "Saving…"
+              : record
+                ? "All saved"
+                : ""}
+        </p>
+      </div>
+    </header>
+  );
+
+  const shell = (children: React.ReactNode) => (
+    <div className="mx-auto flex min-h-svh w-full max-w-3xl flex-col gap-4 px-3 py-4">
+      {header}
+      {children}
+    </div>
+  );
+
+  const names: [string, string] = [teamName(view.teams[0]), teamName(view.teams[1])];
+  const doubles = (view.teams[0]?.players.length ?? 1) > 1;
+
+  // ── Finished ────────────────────────────────────────────────────────
+  if (view.status === "COMPLETED" || view.status === "WALKOVER" || view.status === "CANCELLED") {
+    return shell(
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+        <span className="font-jetbrains text-green text-sm font-bold tracking-[0.22em] uppercase">
+          {view.status === "WALKOVER"
+            ? "Walkover"
+            : view.status === "CANCELLED"
+              ? "Cancelled"
+              : "Final"}
+        </span>
+        {view.winnerTeamIndex !== null ? (
+          <p className="font-display text-bone text-4xl font-extrabold uppercase">
+            {names[view.winnerTeamIndex]} win
+          </p>
+        ) : null}
+        {view.scores.length > 0 ? (
+          <p className="font-jetbrains text-bone text-2xl tabular-nums">
+            {view.scores.map((score) => `${score[0]}–${score[1]}`).join("   ")}
+          </p>
+        ) : null}
+        <p className="text-slate text-sm">
+          The result is on the public page. If it needs correcting, tell the tournament desk.
+        </p>
+        <Link
+          href="/umpire"
+          className={`${PRIMARY} flex w-full max-w-sm items-center justify-center`}
+        >
+          Back to matches
+        </Link>
+      </div>,
+    );
+  }
+
+  if (!view.teams[1]) {
+    return shell(<p className="text-slate">This is a bye — there is nothing to score.</p>);
+  }
+
+  // ── Not started ─────────────────────────────────────────────────────
+  if (!record) {
+    return shell(
+      <>
+        <div>
+          <h1 className="font-display text-bone text-3xl leading-tight font-extrabold uppercase">
+            {names[0]}
+            <span className="text-slate"> vs </span>
+            {names[1]}
+          </h1>
+          <p className="text-slate mt-1 text-sm">Set the format, then start the match.</p>
+        </div>
+        <GameSetup
+          view={view}
+          doubles={doubles}
+          gameNumber={1}
+          withFormat
+          busy={busy}
+          defaults={{ type: "START_GAME", servingTeam: 0, firstServers: [0, 0], leftTeam: 0 }}
+          onStart={(start, config) =>
+            runServerAction(() =>
+              umpireStartScoringAction(matchId, { config, start, opId: newOpId() }),
+            )
+          }
+        />
+        <button
+          type="button"
+          className={SECONDARY}
+          disabled={busy}
+          onClick={() => setDialog("forfeit")}
+        >
+          A team didn&apos;t show — record a walkover
+        </button>
+        {dialog === "forfeit" ? (
+          <ForfeitModal
+            names={names}
+            busy={busy}
+            onCancel={() => setDialog("none")}
+            onPick={(winner) =>
+              runServerAction(() => umpireForfeitAction(matchId, winner), "Walkover recorded.")
+            }
+          />
+        ) : null}
+      </>,
+    );
+  }
+
+  const config = record.config;
+  const state = replay(config, record.events);
+  const synced = pendingCount === 0 && !offline;
+
+  // ── Between games / match decided ───────────────────────────────────
+  if (state.phase === "game_over" || state.phase === "match_over") {
+    const lastGame = state.completedGames[state.completedGames.length - 1];
+    return shell(
+      <div className="flex flex-col gap-5">
+        <div className="text-center">
+          <span className="font-jetbrains text-green text-sm font-bold tracking-[0.22em] uppercase">
+            {state.phase === "match_over" ? "Match" : `Game ${state.gameNumber}`}
+          </span>
+          <p className="font-display text-bone text-4xl leading-tight font-extrabold uppercase">
+            {
+              names[
+                state.phase === "match_over" ? (state.matchWinner as TeamIndex) : lastGame.winner
+              ]
+            }{" "}
+            win
+          </p>
+          <p className="font-jetbrains text-bone mt-2 text-2xl tabular-nums">
+            {state.completedGames.map((game) => `${game.score[0]}–${game.score[1]}`).join("   ")}
+          </p>
+          <p className="text-slate mt-1 text-sm">
+            {names[0]} first · games {state.gamesWon[0]}–{state.gamesWon[1]}
+          </p>
+        </div>
+
+        {state.phase === "match_over" ? (
+          <>
+            <button
+              type="button"
+              className={PRIMARY}
+              disabled={busy || !synced}
+              onClick={() =>
+                runServerAction(() => umpireFinishMatchAction(matchId), "Result recorded.")
+              }
+            >
+              {busy
+                ? "Recording…"
+                : synced
+                  ? "Confirm result & finish match"
+                  : "Waiting for connection…"}
+            </button>
+            <p className="text-slate text-center text-sm">
+              Confirm with both teams first. After this the result is official and the next round is
+              created.
+            </p>
+          </>
+        ) : (
+          <GameSetup
+            key={state.gameNumber}
+            view={view}
+            doubles={config.doubles}
+            gameNumber={state.gameNumber + 1}
+            withFormat={false}
+            busy={false}
+            defaults={nextGameDefaults(state)}
+            onStart={(start) => dispatch({ kind: "event", event: start })}
+          />
+        )}
+
+        <button type="button" className={SECONDARY} onClick={() => dispatch({ kind: "undo" })}>
+          Undo last rally
+        </button>
+      </div>,
+    );
+  }
+
+  // ── Playing ─────────────────────────────────────────────────────────
+  const order: [TeamIndex, TeamIndex] = [state.leftTeam, otherTeam(state.leftTeam)];
+  const serverName = view.teams[state.servingTeam]?.players[state.serverPlayer] ?? "";
+
+  let timeoutEndsLocal: number | null = null;
+  if (state.activeTimeout) {
+    const key = `${state.gameNumber}:${state.timeoutsUsed[0]}:${state.timeoutsUsed[1]}`;
+    if (timeoutEndsLocalRef.current?.key !== key) {
+      // Tapped just now on this phone → a full minute from now. Opened
+      // mid-timeout (page reload, second phone) → whatever the server
+      // says is left.
+      const remainingByServer = state.activeTimeout.endsAt - Date.now();
+      timeoutEndsLocalRef.current = {
+        key,
+        endsAt: Date.now() + Math.min(TIMEOUT_DURATION_MS, Math.max(0, remainingByServer)),
+      };
+    }
+    timeoutEndsLocal = timeoutEndsLocalRef.current.endsAt;
+  }
+
+  return shell(
+    <>
+      <div className="text-center">
+        <p className="font-jetbrains text-slate text-[11px] font-bold tracking-[0.18em] uppercase">
+          Game {state.gameNumber}
+          {config.bestOf > 1 ? ` of ${config.bestOf}` : ""} · to {config.pointsToWin}
+          {config.winBy === 2 ? ", win by 2" : ""}
+        </p>
+        <p
+          className="font-display text-bone text-6xl leading-none font-extrabold tabular-nums"
+          aria-live="polite"
+        >
+          {scoreCall(config, state)}
+        </p>
+        <p className="text-slate mt-1 text-sm">
+          {serverName} serving from the{" "}
+          {(
+            config.doubles
+              ? rightCourtPlayer(state, state.servingTeam) === state.serverPlayer
+              : state.score[state.servingTeam] % 2 === 0
+          )
+            ? "right"
+            : "left"}
+        </p>
+      </div>
+
+      {endChangeDue(config, state) ? (
+        <button
+          type="button"
+          onClick={() => dispatch({ kind: "event", event: { type: "SWITCH_ENDS" } })}
+          className="bg-coral text-navy-900 min-h-12 rounded-xl px-4 text-base font-bold"
+        >
+          Switch ends now — tap when the teams have changed sides
+        </button>
+      ) : null}
+
+      <div className="flex flex-1 items-stretch gap-2">
+        {order.map((team) => (
+          <TeamPanel
+            key={team}
+            view={view}
+            config={config}
+            state={state}
+            team={team}
+            disabled={busy}
+            onRally={() => dispatch({ kind: "event", event: { type: "RALLY", winner: team } })}
+            onTimeout={() =>
+              dispatch({ kind: "event", event: { type: "TIMEOUT", team, at: Date.now() } })
+            }
+          />
+        ))}
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        <button type="button" className={SECONDARY} onClick={() => dispatch({ kind: "undo" })}>
+          Undo
+        </button>
+        <button type="button" className={SECONDARY} onClick={() => setDialog("correct")}>
+          Correct
+        </button>
+        <button type="button" className={SECONDARY} onClick={() => setDialog("more")}>
+          More
+        </button>
+      </div>
+
+      {timeoutEndsLocal !== null && state.activeTimeout ? (
+        <TimeoutOverlay
+          teamLabel={names[state.activeTimeout.team]}
+          endsAtLocal={timeoutEndsLocal}
+          onResume={() => dispatch({ kind: "event", event: { type: "END_TIMEOUT" } })}
+        />
+      ) : null}
+
+      {dialog === "correct" ? (
+        <CorrectScoreModal
+          view={view}
+          config={config}
+          state={state}
+          onCancel={() => setDialog("none")}
+          onSave={(event) => {
+            dispatch({ kind: "event", event });
+            setDialog("none");
+          }}
+        />
+      ) : null}
+
+      {dialog === "more" ? (
+        <Modal title="More">
+          <button
+            type="button"
+            className={SECONDARY}
+            onClick={() => {
+              dispatch({ kind: "event", event: { type: "SWITCH_ENDS" } });
+              setDialog("none");
+            }}
+          >
+            Switch ends
+          </button>
+          <button type="button" className={SECONDARY} onClick={() => setDialog("forfeit")}>
+            A team retires or forfeits
+          </button>
+          <button type="button" className={SECONDARY} onClick={() => setDialog("cancel")}>
+            Cancel scoring (wrong match or format)
+          </button>
+          <button type="button" className={PRIMARY} onClick={() => setDialog("none")}>
+            Back to the match
+          </button>
+        </Modal>
+      ) : null}
+
+      {dialog === "forfeit" ? (
+        <ForfeitModal
+          names={names}
+          busy={busy || !synced}
+          onCancel={() => setDialog("none")}
+          onPick={(winner) =>
+            runServerAction(() => umpireForfeitAction(matchId, winner), "Walkover recorded.")
+          }
+        />
+      ) : null}
+
+      {dialog === "cancel" ? (
+        <Modal title="Cancel scoring?">
+          <p className="text-slate text-base">
+            This erases every point recorded for this match and puts it back to &ldquo;not
+            started&rdquo;. Use it only if you opened the wrong match or chose the wrong format.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className={`${SECONDARY} flex-1`}
+              onClick={() => setDialog("none")}
+            >
+              Keep scoring
+            </button>
+            <button
+              type="button"
+              className="bg-coral text-navy-900 min-h-12 flex-1 rounded-xl px-4 text-base font-bold disabled:opacity-50"
+              disabled={busy || !synced}
+              onClick={() =>
+                runServerAction(() => umpireCancelScoringAction(matchId), "Scoring cancelled.")
+              }
+            >
+              Erase & start over
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+    </>,
+  );
+}
+
+function ForfeitModal({
+  names,
+  busy,
+  onCancel,
+  onPick,
+}: {
+  names: [string, string];
+  busy: boolean;
+  onCancel: () => void;
+  onPick: (winner: TeamIndex) => void;
+}) {
+  return (
+    <Modal title="Who wins by walkover?">
+      <p className="text-slate text-base">
+        The other team is recorded as having forfeited. This ends the match and can&apos;t be undone
+        from here.
+      </p>
+      {([0, 1] as const).map((team) => (
+        <button
+          key={team}
+          type="button"
+          className={SECONDARY}
+          disabled={busy}
+          onClick={() => onPick(team)}
+        >
+          {names[team]} win
+        </button>
+      ))}
+      <button type="button" className={PRIMARY} onClick={onCancel}>
+        Never mind
+      </button>
+    </Modal>
+  );
+}

@@ -9,6 +9,7 @@ import { CategoryList } from "@/features/tournaments/components/category-list";
 import { TournamentLogoUpload } from "@/features/tournaments/components/tournament-logo-upload";
 import { TournamentPaymentSettingToggle } from "@/features/tournaments/components/tournament-payment-setting-toggle";
 import { TournamentSlugForm } from "@/features/tournaments/components/tournament-slug-form";
+import { TournamentUmpireCodeForm } from "@/features/tournaments/components/tournament-umpire-code-form";
 import { TournamentStatusActions } from "@/features/tournaments/components/tournament-status-actions";
 import { TournamentStatusBadge } from "@/features/tournaments/components/tournament-status-badge";
 import { tournamentService } from "@/services/tournaments/tournament.service";
@@ -76,6 +77,16 @@ export default async function TournamentDetailPage({ params }: TournamentDetailP
           The address the public bracket and standings live at.
         </p>
         <TournamentSlugForm tournamentId={tournament.id} slug={tournament.slug} />
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-medium">Umpires</h2>
+        <p className="text-muted-foreground text-sm">
+          Umpires score matches point by point from their own phones at <strong>/umpire</strong> —
+          live on the public page. They sign in with their name and this code; no staff account
+          needed.
+        </p>
+        <TournamentUmpireCodeForm tournamentId={tournament.id} umpireCode={tournament.umpireCode} />
       </section>
 
       <section className="flex flex-col gap-3">

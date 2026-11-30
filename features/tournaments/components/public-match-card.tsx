@@ -1,5 +1,6 @@
 import type { MatchWithTeams } from "@/features/tournaments/components/match-card";
 import type { MatchStatus } from "@/lib/generated/prisma/enums";
+import { readLiveState } from "@/services/tournaments/umpire-scoring";
 
 const timeFormatter = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -38,12 +39,19 @@ export function PublicMatchCard({
 }) {
   const isBye = match.team2 === null;
   const isLive = match.status === "IN_PROGRESS";
+  // Present only when the match is being scored from the umpire app —
+  // then the card can show who is serving, not just the running score.
+  const live = isLive ? readLiveState(match.liveState)?.state : undefined;
+  const servingIndex = live?.phase === "playing" ? live.servingTeam : null;
 
   return (
     <div className="border-line bg-navy-800 flex flex-col gap-2 rounded-xl border p-4">
       <div className="flex items-center justify-between gap-2">
         <span className="font-jetbrains text-[10px] font-bold tracking-[0.14em] uppercase">
-          <span className={isLive ? "text-coral" : "text-slate"}>{STATUS_LABELS[match.status]}</span>
+          <span className={isLive ? "text-coral" : "text-slate"}>
+            {isLive ? "● Live" : STATUS_LABELS[match.status]}
+            {live?.activeTimeout ? " · Timeout" : ""}
+          </span>
         </span>
         {/* Owner request (2026-08-11): "staff can see it; players should
             too" — scheduledAt already existed on Match, just wasn't
@@ -75,7 +83,14 @@ export function PublicMatchCard({
                     isWinner ? "text-bone font-semibold" : "text-slate"
                   }`}
                 >
-                  <span>{teamLabel(team, teamId ? teamPoolNumbers[teamId] : null)}</span>
+                  <span>
+                    {teamLabel(team, teamId ? teamPoolNumbers[teamId] : null)}
+                    {servingIndex === index ? (
+                      <span className="text-green ml-1.5" title="Serving" aria-label="serving">
+                        ●
+                      </span>
+                    ) : null}
+                  </span>
                   {match.scores.length > 0 ? (
                     <span className="font-jetbrains tabular-nums">
                       {match.scores

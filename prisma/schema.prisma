@@ -2550,6 +2550,15 @@ model Tournament {
   // Defaults true so every existing tournament keeps today's behavior
   // (register a team, require a shift, record a real Sale) unchanged.
   collectsPaymentOnSite Boolean          @default(true)
+  // Owner request (2026-11-30), for the Ill City tournament: "a web page
+  // app where the umpire can log in. encode live scores." Umpires are
+  // event-day volunteers, not employees, so they don't get staff accounts
+  // — they sign in at /umpire with their name plus this shared code, which
+  // the organiser sets on the tournament's dashboard page. Null means
+  // umpire scoring is switched off for this tournament. Clearing or
+  // changing it signs every umpire out (lib/umpire-session.ts binds the
+  // cookie to the code).
+  umpireCode            String?
   createdAt             DateTime         @default(now())
   updatedAt             DateTime         @updatedAt
   deletedAt             DateTime?
@@ -2698,6 +2707,20 @@ model Match {
   // matches can share the same slot value (no uniqueness constraint) —
   // display-layer concern, not enforced here.
   stagedSlot              StagedGroupSlot?
+  // Umpire app (2026-11-30). The point-by-point record of a match scored
+  // from /umpire: the format the umpire chose plus the ordered event log
+  // (services/tournaments/umpire-scoring.ts replays it into the live
+  // state — server, server number, positions, timeouts). Score rows are
+  // kept in sync from it after every rally, so every existing surface
+  // (public bracket, /tourtv, standings, dashboard) keeps reading Score
+  // exactly as before. Null for any match scored the old way.
+  liveState               Json?
+  // Compare-and-swap counter for liveState: every umpire action carries
+  // the rev it was made against, so two phones on one match (or a retried
+  // request) can never double-apply a rally.
+  liveRev                 Int              @default(0)
+  // Who scored it — the name typed at /umpire sign-in. Display only.
+  umpireName              String?
   createdAt               DateTime         @default(now())
   updatedAt               DateTime         @updatedAt
 
