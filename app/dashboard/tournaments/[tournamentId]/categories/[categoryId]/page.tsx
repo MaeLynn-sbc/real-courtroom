@@ -210,6 +210,7 @@ export default async function CategoryDetailPage({ params }: CategoryDetailPageP
             tournamentId={tournamentId}
             categoryId={categoryId}
             confirmedCount={confirmedCount}
+            plannedPoolCount={category.plannedPoolCount}
             bracketGenerated={bracketGenerated}
             pools={pools}
             teams={confirmedTeamsWithPool}

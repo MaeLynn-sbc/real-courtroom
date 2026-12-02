@@ -958,3 +958,33 @@ export async function setTournamentMatchSettingsAction(
     };
   }
 }
+
+// Owner request (2026-12-02): "can we add here how many brackets we can
+// create?" — the planned number of brackets (pools) for one category.
+// null clears the plan.
+export async function setCategoryPlannedPoolCountAction(
+  tournamentId: string,
+  categoryId: string,
+  count: number | null,
+): Promise<TournamentActionState> {
+  const authz = await requireTournamentsManage();
+  if (!authz.ok) {
+    return { error: authz.error };
+  }
+  if (count !== null && (!Number.isInteger(count) || count < 1 || count > 16)) {
+    return { error: "Brackets must be a number from 1 to 16." };
+  }
+
+  try {
+    await tournamentService.updateCategoryPlannedPoolCount(categoryId, count, authz.userId);
+    revalidateCategory(tournamentId, categoryId);
+    return { error: null };
+  } catch (error) {
+    return {
+      error: toActionError(error, {
+        action: "setCategoryPlannedPoolCountAction",
+        userId: authz.userId,
+      }),
+    };
+  }
+}

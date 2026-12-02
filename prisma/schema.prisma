@@ -2597,6 +2597,10 @@ model TournamentCategory {
   // accommodates. It is deliberately NOT part of winner advancement —
   // nothing ever advances out of it.
   hasThirdPlaceMatch Boolean            @default(false)
+  // Owner request (2026-12-02): how many brackets (pools) this category
+  // is planned to have — set from the tournament's Categories table, and
+  // what the category's "draw pools" form opens with. Null = not planned.
+  plannedPoolCount   Int?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
   deletedAt          DateTime?

@@ -485,6 +485,33 @@ export class TournamentService {
   // (below) reads maxTeams fresh only for the NEXT registration, same as
   // every other capacity-limit setting in this app (e.g. Open Play's
   // OpenPlayCapacityDefault).
+  // Owner request (2026-12-02): "can we add here how many brackets we
+  // can create?" A plan only — it draws nothing. createPools (below) is
+  // still what puts teams into pools, and it can be run with a different
+  // number if the entries turn out differently.
+  async updateCategoryPlannedPoolCount(
+    categoryId: string,
+    plannedPoolCount: number | null,
+    actorUserId: string,
+  ): Promise<void> {
+    const existing = await prisma.tournamentCategory.findUniqueOrThrow({
+      where: { id: categoryId },
+      select: { plannedPoolCount: true },
+    });
+    await prisma.tournamentCategory.update({
+      where: { id: categoryId },
+      data: { plannedPoolCount },
+    });
+    await this.writeAuditLog({
+      actorUserId,
+      action: "tournament.category_planned_pools_updated",
+      entityType: "TournamentCategory",
+      entityId: categoryId,
+      oldValues: { plannedPoolCount: existing.plannedPoolCount },
+      newValues: { plannedPoolCount },
+    });
+  }
+
   async updateCategoryMaxTeams(
     categoryId: string,
     maxTeams: number | null,

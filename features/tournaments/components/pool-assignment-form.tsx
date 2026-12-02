@@ -24,6 +24,8 @@ interface PoolAssignmentFormProps {
   tournamentId: string;
   categoryId: string;
   confirmedCount: number;
+  // TournamentCategory.plannedPoolCount — null when no plan was set.
+  plannedPoolCount?: number | null;
   bracketGenerated: boolean;
   pools: { poolLabel: string; teams: { teamId: string; name: string; number: string | null }[] }[];
   teams: Team[];
@@ -268,11 +270,14 @@ export function PoolAssignmentForm({
   bracketGenerated,
   pools,
   teams,
+  plannedPoolCount,
 }: PoolAssignmentFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [mode, setMode] = useState<typeof MODE_POOL_COUNT | typeof MODE_TEAMS_PER_POOL>(MODE_POOL_COUNT);
-  const [value, setValue] = useState("2");
+  // Opens with the number planned on the tournament's Categories table
+  // (owner request, 2026-12-02), else 2 as before.
+  const [value, setValue] = useState(String(plannedPoolCount ?? 2));
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();

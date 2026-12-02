@@ -2,7 +2,15 @@ import Link from "next/link";
 
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CategoryBracketCountField } from "@/features/tournaments/components/category-bracket-count-field";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import type { tournamentService } from "@/services/tournaments/tournament.service";
 
 type TournamentWithCategories = NonNullable<
@@ -42,7 +50,8 @@ export function CategoryList({ tournamentId, categories }: CategoryListProps) {
           <TableHead>Division</TableHead>
           <TableHead>Format</TableHead>
           <TableHead>Teams</TableHead>
-          <TableHead>Bracket</TableHead>
+          <TableHead>Brackets</TableHead>
+          <TableHead>Matchups</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -61,6 +70,21 @@ export function CategoryList({ tournamentId, categories }: CategoryListProps) {
             <TableCell>
               {category._count.registrations}
               {category.maxTeams ? ` / ${category.maxTeams}` : ""}
+            </TableCell>
+            <TableCell>
+              {/* Brackets = pools. Only a round robin is split into
+                  them; a knockout category is one bracket by nature. */}
+              {category.format === "ROUND_ROBIN" ? (
+                <CategoryBracketCountField
+                  tournamentId={tournamentId}
+                  categoryId={category.id}
+                  categoryName={category.name}
+                  count={category.plannedPoolCount}
+                  teamCount={category._count.registrations}
+                />
+              ) : (
+                <span className="text-muted-foreground">1</span>
+              )}
             </TableCell>
             <TableCell>
               {category._count.matches > 0 ? (
