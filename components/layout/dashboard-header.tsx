@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  Banknote,
-  Menu,
-  Receipt,
-  UserCheck,
-} from "lucide-react";
+import { Banknote, Menu, Receipt, UserCheck } from "lucide-react";
 import { NAV_ICONS } from "@/components/layout/nav-icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -24,11 +19,19 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { NotificationBell } from "@/features/notifications/components/notification-bell";
-import { OPEN_PLAY_SPECIAL_ITEM, dashboardNavGroups, siteConfig } from "@/lib/config";
+import {
+  OPEN_PLAY_SPECIAL_ITEM,
+  dashboardNavGroups,
+  siteConfig,
+  tournamentOnlyNavGroups,
+} from "@/lib/config";
 import { cn } from "@/lib/utils";
 import type { shiftService } from "@/services/shift/shift.service";
 
-const onDutyTimeFormatter = new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit" });
+const onDutyTimeFormatter = new Intl.DateTimeFormat("en-PH", {
+  hour: "numeric",
+  minute: "2-digit",
+});
 
 // null = the viewer doesn't hold SYSTEM_ADMIN, so app/dashboard/layout.tsx
 // never even queried open shifts — distinct from an empty array, which
@@ -41,6 +44,9 @@ interface DashboardHeaderProps {
   // OPEN_PLAY_SPECIAL_ITEM) — the phone menu used to leave it out, so it
   // was unreachable on a phone (2026-10-05 mobile audit).
   canViewOpenPlaySpecial?: boolean;
+  // An outside organizer's login — the phone menu shows only Tournaments,
+  // same as the desktop sidebar.
+  tournamentOnly?: boolean;
   pendingVerificationCount: number;
   pendingOpenPlayVerificationCount: number;
   onDutyShifts: OnDutyShifts;
@@ -48,6 +54,7 @@ interface DashboardHeaderProps {
 
 export function DashboardHeader({
   canViewOpenPlaySpecial = false,
+  tournamentOnly = false,
   pendingVerificationCount,
   pendingOpenPlayVerificationCount,
   onDutyShifts,
@@ -87,7 +94,7 @@ export function DashboardHeader({
             <SheetTitle>{siteConfig.name}</SheetTitle>
           </SheetHeader>
           <nav className="flex flex-col gap-4 p-3">
-            {dashboardNavGroups.map((group) => (
+            {(tournamentOnly ? tournamentOnlyNavGroups : dashboardNavGroups).map((group) => (
               <div key={group.label} className="flex flex-col gap-1">
                 <h2 className="text-muted-foreground px-3 pb-1 text-xs font-semibold tracking-wide uppercase">
                   {group.label}
@@ -97,7 +104,8 @@ export function DashboardHeader({
                   : group.items
                 ).map((item) => {
                   const Icon = NAV_ICONS[item.href];
-                  const isActive = pathname === item.href || (pathname ?? "").startsWith(`${item.href}/`);
+                  const isActive =
+                    pathname === item.href || (pathname ?? "").startsWith(`${item.href}/`);
 
                   return (
                     <Link
@@ -155,9 +163,13 @@ export function DashboardHeader({
             className="border-destructive/40 bg-destructive/15 text-destructive hover:bg-destructive/25 flex items-center gap-2 rounded-xl border px-3 py-2 transition-colors"
           >
             <Banknote className="size-5 shrink-0" aria-hidden="true" />
-            <span className="text-base leading-none font-bold">{pendingOpenPlayVerificationCount}</span>
+            <span className="text-base leading-none font-bold">
+              {pendingOpenPlayVerificationCount}
+            </span>
             <span className="hidden text-sm leading-none font-semibold sm:inline">
-              {pendingOpenPlayVerificationCount === 1 ? "open play payment to verify" : "open play payments to verify"}
+              {pendingOpenPlayVerificationCount === 1
+                ? "open play payment to verify"
+                : "open play payments to verify"}
             </span>
           </Link>
         ) : null}
@@ -184,11 +196,16 @@ export function DashboardHeader({
               <DropdownMenuLabel>On duty ({onDutyShifts.length})</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {onDutyShifts.length === 0 ? (
-                <div className="text-muted-foreground px-2 py-3 text-center text-sm">Nobody&apos;s clocked in.</div>
+                <div className="text-muted-foreground px-2 py-3 text-center text-sm">
+                  Nobody&apos;s clocked in.
+                </div>
               ) : (
                 <div className="flex flex-col gap-0.5 px-2 py-1">
                   {onDutyShifts.map((shift) => (
-                    <div key={shift.id} className="flex items-center justify-between gap-3 py-1 text-sm">
+                    <div
+                      key={shift.id}
+                      className="flex items-center justify-between gap-3 py-1 text-sm"
+                    >
                       <span className="font-medium">
                         {shift.employee.firstName} {shift.employee.lastName}
                       </span>

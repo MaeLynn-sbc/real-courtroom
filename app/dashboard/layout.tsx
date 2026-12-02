@@ -8,8 +8,11 @@ import { StaleHoldsBanner } from "@/features/dashboard/components/stale-holds-ba
 import { VerificationBanner } from "@/features/dashboard/components/verification-banner";
 import {
   CHANGE_PASSWORD_PATH,
+  TOURNAMENTS_HOME_PATH,
   canAccessRoute,
   hasPermission,
+  isTournamentOnlyAccount,
+  tournamentOnlyMayVisit,
   requiresPasswordChangeRedirect,
 } from "@/lib/rbac";
 import { bookingPaymentProofService } from "@/services/booking/booking-payment-proof.service";
@@ -67,12 +70,25 @@ export default async function DashboardLayout({ children }: { children: React.Re
   if (requiresPasswordChangeRedirect(pathname, Boolean(session?.user.mustChangePassword))) {
     redirect(CHANGE_PASSWORD_PATH);
   }
-  const routeDecision = canAccessRoute(pathname, Boolean(session?.user), session?.user.permissions ?? []);
+  const routeDecision = canAccessRoute(
+    pathname,
+    Boolean(session?.user),
+    session?.user.permissions ?? [],
+  );
   if (routeDecision === "forbidden") {
     redirect("/unauthorized");
   }
   if (routeDecision === "unauthenticated") {
     redirect("/login");
+  }
+
+  // A tournament-only account (an outside organizer's login) never sees
+  // the dashboard home or any other section — see isTournamentOnlyAccount.
+  // pathname is "" only if the middleware header is missing; then there is
+  // nothing to compare against and the route rule above has already run.
+  const tournamentOnly = isTournamentOnlyAccount(session?.user.permissions ?? []);
+  if (tournamentOnly && pathname && !tournamentOnlyMayVisit(pathname)) {
+    redirect(TOURNAMENTS_HOME_PATH);
   }
 
   const canViewOnDuty = hasPermission(session?.user.permissions ?? [], PERMISSIONS.SYSTEM_ADMIN);
@@ -83,9 +99,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
     staleHoldsCount,
     onDutyShifts,
   ] = await Promise.all([
-    bookingPaymentProofService.countPendingProofs(),
-    openPlayRegistrationPaymentProofService.countPendingProofs(),
-    bookingService.countStaleHolds(),
+    // The venue's own payment queues are not a tournament organizer's
+    // business — not counted, so no badge or banner is shown to them.
+    tournamentOnly ? 0 : bookingPaymentProofService.countPendingProofs(),
+    tournamentOnly ? 0 : openPlayRegistrationPaymentProofService.countPendingProofs(),
+    tournamentOnly ? 0 : bookingService.countStaleHolds(),
     canViewOnDuty ? shiftService.listOpenShiftsWithEmployee() : Promise.resolve(null),
   ]);
 
@@ -93,6 +111,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <div className="flex min-h-svh flex-col">
       <DashboardHeader
         canViewOpenPlaySpecial={canViewOnDuty}
+        tournamentOnly={tournamentOnly}
         pendingVerificationCount={pendingVerificationCount}
         pendingOpenPlayVerificationCount={pendingOpenPlayVerificationCount}
         onDutyShifts={onDutyShifts}
@@ -100,6 +119,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <div className="flex flex-1">
         <DashboardSidebar
           canViewOpenPlaySpecial={canViewOnDuty}
+          tournamentOnly={tournamentOnly}
           pendingVerificationCount={pendingVerificationCount}
           pendingOpenPlayVerificationCount={pendingOpenPlayVerificationCount}
         />

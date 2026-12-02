@@ -206,3 +206,29 @@ describe("requiresPasswordChangeRedirect", () => {
     expect(requiresPasswordChangeRedirect(`${CHANGE_PASSWORD_PATH}/confirm`, true)).toBe(false);
   });
 });
+
+describe("tournament-only accounts", () => {
+  const { isTournamentOnlyAccount, tournamentOnlyMayVisit } = jest.requireActual("@/lib/rbac");
+
+  it("is a role with tournaments and nothing else", () => {
+    expect(isTournamentOnlyAccount(["dashboard:access", "tournaments:manage"])).toBe(true);
+    expect(isTournamentOnlyAccount(["tournaments:manage"])).toBe(true);
+  });
+
+  it("is not a role with any other permission, or without tournaments", () => {
+    expect(
+      isTournamentOnlyAccount(["dashboard:access", "tournaments:manage", "bookings:manage"]),
+    ).toBe(false);
+    expect(isTournamentOnlyAccount(["dashboard:access"])).toBe(false);
+    expect(isTournamentOnlyAccount([])).toBe(false);
+  });
+
+  it("may only be in the tournaments section and on the change-password page", () => {
+    expect(tournamentOnlyMayVisit("/dashboard/tournaments")).toBe(true);
+    expect(tournamentOnlyMayVisit("/dashboard/tournaments/abc/categories/def")).toBe(true);
+    expect(tournamentOnlyMayVisit("/dashboard/change-password")).toBe(true);
+    expect(tournamentOnlyMayVisit("/dashboard")).toBe(false);
+    expect(tournamentOnlyMayVisit("/dashboard/tournaments-archive")).toBe(false);
+    expect(tournamentOnlyMayVisit("/dashboard/sales")).toBe(false);
+  });
+});

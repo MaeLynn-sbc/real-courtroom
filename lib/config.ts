@@ -124,6 +124,12 @@ export const OPEN_PLAY_SPECIAL_ITEM: DashboardNavItem = {
 
 // Flattened view — used anywhere that just needs every nav destination
 // without caring about grouping (e.g. active-link matching).
+// The whole menu for a tournament-only account (lib/rbac.ts's
+// isTournamentOnlyAccount) — an outside organizer's login sees just this.
+export const tournamentOnlyNavGroups: typeof dashboardNavGroups = [
+  { label: "Tournaments", items: [{ title: "Tournaments", href: "/dashboard/tournaments" }] },
+];
+
 export const dashboardNavItems: DashboardNavItem[] = dashboardNavGroups.flatMap(
   (group) => group.items,
 );

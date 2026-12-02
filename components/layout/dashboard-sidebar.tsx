@@ -7,7 +7,12 @@ import { usePathname } from "next/navigation";
 import { UserNav } from "@/components/layout/user-nav";
 import { Logo } from "@/components/shared/logo";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { OPEN_PLAY_SPECIAL_ITEM, dashboardNavGroups, dashboardNavItems } from "@/lib/config";
+import {
+  OPEN_PLAY_SPECIAL_ITEM,
+  dashboardNavGroups,
+  dashboardNavItems,
+  tournamentOnlyNavGroups,
+} from "@/lib/config";
 import { isFridayOrSaturday } from "@/lib/court-hours";
 import { cn } from "@/lib/utils";
 
@@ -97,9 +102,15 @@ function resolveOpenPlayCapacityActiveHref(pathname: string): string | undefined
 // out of scope for adding one more link.
 export function DashboardSidebar({
   canViewOpenPlaySpecial = false,
+  tournamentOnly = false,
   pendingVerificationCount = 0,
   pendingOpenPlayVerificationCount = 0,
 }: {
+  // An outside organizer's login (lib/rbac.ts's isTournamentOnlyAccount):
+  // the one exception to "the nav is not permission-filtered" above — a
+  // menu of fifteen sections that all bounce is not "only the tournament
+  // page". They see Tournaments and nothing else.
+  tournamentOnly?: boolean;
   // Owner-only ("visible only to me") — see OPEN_PLAY_SPECIAL_ITEM's own
   // comment. Defaults false so every other existing call site (there are
   // none today, but a default keeps this a non-breaking prop addition)
@@ -127,12 +138,15 @@ export function DashboardSidebar({
   return (
     <aside className="border-border/60 bg-sidebar text-sidebar-foreground hidden w-60 shrink-0 border-r md:flex md:flex-col md:overflow-y-auto">
       <div className="border-sidebar-border/60 flex h-16 items-center border-b px-4">
-        <Link href="/dashboard" className="flex items-center">
+        <Link
+          href={tournamentOnly ? "/dashboard/tournaments" : "/dashboard"}
+          className="flex items-center"
+        >
           <Logo size="sm" showWordmark />
         </Link>
       </div>
       <nav className="flex flex-col gap-6 p-3 pb-8">
-        {dashboardNavGroups.map((group) => (
+        {(tournamentOnly ? tournamentOnlyNavGroups : dashboardNavGroups).map((group) => (
           <div key={group.label} className="flex flex-col gap-1">
             <h2 className="text-sidebar-foreground/45 px-3 pb-2 text-[10px] font-bold tracking-[0.14em] uppercase">
               {group.label}

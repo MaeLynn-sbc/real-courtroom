@@ -134,6 +134,38 @@ function matchRoute(pathname: string): RouteRule | undefined {
   );
 }
 
+// Owner request (2026-12-02): "can we create a log in that the person
+// can only view the tournament page and nothing else" — for an outside
+// organizer running their event on our system.
+//
+// A tournament-only account is one whose role grants tournaments and
+// NOTHING else (dashboard access aside) — exactly the seeded Tournament
+// Director role. Such an account is kept inside /dashboard/tournaments:
+// the dashboard home (revenue, bookings, shifts) redirects there and the
+// menu shows only Tournaments. Grant the role any other permission and
+// it becomes an ordinary staff account again.
+export const TOURNAMENTS_HOME_PATH = "/dashboard/tournaments";
+
+export function isTournamentOnlyAccount(permissions: string[]): boolean {
+  return (
+    permissions.includes(PERMISSIONS.TOURNAMENTS_MANAGE) &&
+    permissions.every(
+      (permission) =>
+        permission === PERMISSIONS.TOURNAMENTS_MANAGE ||
+        permission === PERMISSIONS.DASHBOARD_ACCESS,
+    )
+  );
+}
+
+/** Where a tournament-only account may be: its own section, and the change-password page. */
+export function tournamentOnlyMayVisit(pathname: string): boolean {
+  return (
+    pathname === TOURNAMENTS_HOME_PATH ||
+    pathname.startsWith(`${TOURNAMENTS_HOME_PATH}/`) ||
+    pathname.startsWith(CHANGE_PASSWORD_PATH)
+  );
+}
+
 export function hasPermission(permissions: string[], permission: PermissionKey): boolean {
   return permissions.includes(permission);
 }
