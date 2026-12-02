@@ -85,6 +85,16 @@ export interface TournamentDisplayBoardMatch {
   courtName: string | null;
 }
 
+// Owner request (2026-12-02): "once the game is finished, it flashes in
+// the screen. there's also a screen for the latest games and the scores.
+// maybe 4-5 games history." A finished match, newest first.
+export interface TournamentDisplayResult extends TournamentDisplayBoardMatch {
+  // "Beginner's Battle — Men's · Semifinal"
+  label: string;
+}
+
+export const TV_RECENT_RESULTS = 5;
+
 export interface TournamentDisplayCategoryBoard {
   id: string;
   name: string;
@@ -133,6 +143,10 @@ export interface TournamentDisplayData {
   // logo above) — one tournament's standings must never rotate in under
   // another's name.
   boards: TournamentDisplayCategoryBoard[];
+  // The last few finished matches, newest first — the "Latest results"
+  // screen, and what the TV watches to flash a result the moment a match
+  // ends. Empty under the same rule as `boards`.
+  recentResults: TournamentDisplayResult[];
 }
 
 // Owner request (2026-08-15): "i want u to maximize the space so u can
@@ -214,7 +228,9 @@ export class TournamentDisplayService {
             player2: { include: { user: { select: { name: true, email: true } } } },
           },
         },
-        tournamentCategory: { include: { tournament: { select: { id: true, name: true, logoUrl: true } } } },
+        tournamentCategory: {
+          include: { tournament: { select: { id: true, name: true, logoUrl: true } } },
+        },
       },
       // IN_PROGRESS first (already on court, most relevant), then
       // SCHEDULED ordered by whenever they were assigned — scheduledAt
@@ -225,7 +241,8 @@ export class TournamentDisplayService {
     });
 
     const filtered = matches.filter(
-      (match): match is typeof match & { team2: NonNullable<typeof match.team2> } => Boolean(match.team2),
+      (match): match is typeof match & { team2: NonNullable<typeof match.team2> } =>
+        Boolean(match.team2),
     );
 
     // Owner request (2026-08-12): team numbers — a Match has no direct
@@ -237,7 +254,9 @@ export class TournamentDisplayService {
     // set of matches this display spans.
     const registrations = await prisma.tournamentRegistration.findMany({
       where: {
-        teamId: { in: [...new Set(filtered.flatMap((match) => [match.team1Id, match.team2Id as string]))] },
+        teamId: {
+          in: [...new Set(filtered.flatMap((match) => [match.team1Id, match.team2Id as string]))],
+        },
       },
       select: { teamId: true, tournamentCategoryId: true, poolLabel: true, poolPosition: true },
     });
@@ -336,7 +355,8 @@ export class TournamentDisplayService {
         .filter((tournament): tournament is NonNullable<typeof tournament> => Boolean(tournament))
         .map((tournament) => [tournament.id, tournament]),
     );
-    let soleTournament = distinctTournaments.size === 1 ? [...distinctTournaments.values()][0] : null;
+    let soleTournament =
+      distinctTournaments.size === 1 ? [...distinctTournaments.values()][0] : null;
 
     // Owner report (2026-08-15): "the sayans and friends logo and the
     // text... is gone" — happens during a genuine lull with zero
@@ -371,7 +391,50 @@ export class TournamentDisplayService {
       tournamentName: soleTournament?.name ?? null,
       tournamentLogoUrl: soleTournament?.logoUrl ?? null,
       boards: soleTournament ? await this.getBoards(soleTournament.id) : [],
+      recentResults: soleTournament ? await this.getRecentResults(soleTournament.id) : [],
     };
+  }
+
+  private async getRecentResults(tournamentId: string): Promise<TournamentDisplayResult[]> {
+    const player = { include: { user: { select: { name: true, email: true } } } } as const;
+    const team = { include: { player1: player, player2: player } } as const;
+    const matches = await prisma.match.findMany({
+      where: {
+        tournamentCategory: { tournamentId, deletedAt: null },
+        team2Id: { not: null },
+        winnerTeamId: { not: null },
+        status: { in: ["COMPLETED", "WALKOVER"] },
+      },
+      include: {
+        team1: team,
+        team2: team,
+        scores: { orderBy: { setNumber: "asc" } },
+        tournamentCategory: { select: { name: true } },
+      },
+      // completedAt is the moment the result was confirmed; updatedAt
+      // covers a walkover recorded without one.
+      orderBy: [{ completedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
+      take: TV_RECENT_RESULTS,
+    });
+
+    return matches.map((match) => {
+      const round = match.stage
+        ? (STAGE_LABELS[match.stage] ?? match.stage)
+        : match.poolLabel
+          ? `Pool ${match.poolLabel}`
+          : null;
+      return {
+        id: match.id,
+        label: [match.tournamentCategory?.name, round].filter(Boolean).join(" · "),
+        team1: toDisplayTeam(match.team1, null).names.join(" / "),
+        team2: match.team2 ? toDisplayTeam(match.team2, null).names.join(" / ") : "BYE",
+        scores: match.scores.map((score): [number, number] => [score.team1Score, score.team2Score]),
+        winner: match.winnerTeamId === match.team1Id ? 0 : 1,
+        status: match.status as TournamentDisplayBoardMatch["status"],
+        scheduledAt: match.scheduledAt?.toISOString() ?? null,
+        courtName: null,
+      };
+    });
   }
 
   private async getBoards(tournamentId: string): Promise<TournamentDisplayCategoryBoard[]> {
@@ -410,7 +473,10 @@ export class TournamentDisplayService {
       const teamNames = new Map<string, string>();
       const teamNumbers = new Map<string, string | null>();
       for (const registration of category.registrations) {
-        teamNames.set(registration.teamId, toDisplayTeam(registration.team, null).names.join(" / "));
+        teamNames.set(
+          registration.teamId,
+          toDisplayTeam(registration.team, null).names.join(" / "),
+        );
         teamNumbers.set(
           registration.teamId,
           formatTeamPoolNumber(registration.poolLabel, registration.poolPosition),
@@ -459,8 +525,7 @@ export class TournamentDisplayService {
           team1: nameOf(match.team1Id),
           team2: nameOf(match.team2Id),
           scores: match.scores.map((score) => [score.team1Score, score.team2Score]),
-          winner:
-            match.winnerTeamId === null ? null : match.winnerTeamId === match.team1Id ? 0 : 1,
+          winner: match.winnerTeamId === null ? null : match.winnerTeamId === match.team1Id ? 0 : 1,
           status: match.status as TournamentDisplayBoardMatch["status"],
           scheduledAt: match.scheduledAt?.toISOString() ?? null,
           courtName: match.court?.name ?? null,
@@ -472,7 +537,9 @@ export class TournamentDisplayService {
       groups.sort(
         (a, b) =>
           Number(a.playoff) - Number(b.playoff) ||
-          (a.playoff ? stageRank(a.label) - stageRank(b.label) : a.label.localeCompare(b.label, undefined, { numeric: true })),
+          (a.playoff
+            ? stageRank(a.label) - stageRank(b.label)
+            : a.label.localeCompare(b.label, undefined, { numeric: true })),
       );
 
       boards.push({ id: category.id, name: category.name, standings, groups });

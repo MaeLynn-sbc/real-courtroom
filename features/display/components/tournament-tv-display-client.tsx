@@ -6,15 +6,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Logo } from "@/components/shared/logo";
 import { createAnnouncementRepeater } from "@/features/display/lib/announcement-repeater";
 import { cn } from "@/lib/utils";
+import { pickNextUp } from "@/features/display/lib/tournament-tv-next-up";
 import {
   buildTvSlides,
   TV_BOARD_SLIDE_MS,
   TV_COURTS_SLIDE_MS,
 } from "@/features/display/lib/tournament-tv-slides";
-import { TournamentTvBoardSlide } from "@/features/display/components/tournament-tv-board-slide";
+import {
+  ResultRow,
+  TournamentTvBoardSlide,
+} from "@/features/display/components/tournament-tv-board-slide";
 import type {
   TournamentDisplayData,
   TournamentDisplayMatch,
+  TournamentDisplayResult,
 } from "@/services/display/tournament-display.service";
 
 // Every match the service returns, across every court's queue plus the
@@ -22,6 +27,9 @@ import type {
 // for the "any matches at all?" empty state, now that the data isn't
 // one flat array anymore (owner request, 2026-08-15: real per-court
 // queues, not just a single match per court).
+// How long a just-finished match's result takes over the screen.
+const RESULT_FLASH_MS = 12_000;
+
 function flattenMatches(data: TournamentDisplayData): TournamentDisplayMatch[] {
   return [...data.courts.flatMap((court) => court.matches), ...data.unscheduled, ...data.staged];
 }
@@ -118,7 +126,30 @@ export function TournamentTvDisplayClient({
   // announcement forces the courts back on screen.
   const [slideIndex, setSlideIndex] = useState(0);
   const [slideTurn, setSlideTurn] = useState(0);
-  const slides = useMemo(() => buildTvSlides(data.boards ?? []), [data.boards]);
+  const slides = useMemo(
+    () => buildTvSlides(data.boards ?? [], data.recentResults ?? []),
+    [data.boards, data.recentResults],
+  );
+
+  // Owner request (2026-12-02): "once the game is finished, it flashes
+  // in the screen." A result the TV hasn't seen before takes over the
+  // whole screen for a few seconds, one at a time. Results that were
+  // already final when the page loaded are "seen" from the start, so
+  // turning the TV on never replays old matches. No voice — the speaker
+  // is for calling teams to a court.
+  const seenResultIdsRef = useRef<Set<string>>(
+    new Set((initialData.recentResults ?? []).map((result) => result.id)),
+  );
+  const [resultFlashQueue, setResultFlashQueue] = useState<TournamentDisplayResult[]>([]);
+  const flashingResult = resultFlashQueue[0] ?? null;
+  const flashingResultId = flashingResult?.id ?? null;
+  useEffect(() => {
+    if (!flashingResultId) {
+      return;
+    }
+    const id = setTimeout(() => setResultFlashQueue((queue) => queue.slice(1)), RESULT_FLASH_MS);
+    return () => clearTimeout(id);
+  }, [flashingResultId]);
   const slide = slides[slideIndex % slides.length];
 
   // Keyed on the slide COUNT and the current slide's kind, not on
@@ -303,6 +334,16 @@ export function TournamentTvDisplayClient({
           }
         }
 
+        // Oldest first, so two matches ending together flash in the
+        // order they finished.
+        const fresh = (json.recentResults ?? [])
+          .filter((result) => !seenResultIdsRef.current.has(result.id))
+          .reverse();
+        if (fresh.length > 0) {
+          fresh.forEach((result) => seenResultIdsRef.current.add(result.id));
+          setResultFlashQueue((queue) => [...queue, ...fresh]);
+        }
+
         setData(json);
         setReconnecting(false);
         timeoutId = setTimeout(poll, pollIntervalMs);
@@ -468,9 +509,18 @@ export function TournamentTvDisplayClient({
               />
             ))}
           </div>
-          <NextUpRow staged={data.staged} />
+          <NextUpRow staged={data.staged} unscheduled={data.unscheduled} />
         </>
       )}
+
+      {flashingResult ? (
+        <div className="bg-navy-900 absolute inset-0 z-[5] flex flex-col justify-center gap-6 p-12">
+          <span className="font-display text-coral animate-pulse text-[64px] leading-none font-extrabold uppercase">
+            Final score
+          </span>
+          <ResultRow result={flashingResult} size="lg" />
+        </div>
+      ) : null}
 
       {slides.length > 1 ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center gap-1.5">
@@ -707,11 +757,22 @@ const NEXT_SLOT_LABELS = ["Next up", "After that", "Then"] as const;
 // dropdown) instead of auto-deriving overflow from each court's queue,
 // so what's on screen always matches what staff actually staged. No
 // court name shown (a staged match has none yet — that's the point).
-function NextUpRow({ staged }: { staged: TournamentDisplayMatch[] }) {
+//
+// Owner request (2026-12-02): "can we add in tourtv the next matches?" —
+// boxes staff left empty now fill from the match times (see
+// tournament-tv-next-up.ts). Hand-staged matches still come first.
+function NextUpRow({
+  staged,
+  unscheduled,
+}: {
+  staged: TournamentDisplayMatch[];
+  unscheduled: TournamentDisplayMatch[];
+}) {
+  const upcoming = pickNextUp(staged, unscheduled, NEXT_SLOT_LABELS.length);
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       {NEXT_SLOT_LABELS.map((label, index) => {
-        const match = staged[index] ?? null;
+        const match = upcoming[index] ?? null;
         return (
           <div
             key={label}

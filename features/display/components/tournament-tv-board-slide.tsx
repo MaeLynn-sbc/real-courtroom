@@ -2,6 +2,7 @@ import type { TvSlide } from "@/features/display/lib/tournament-tv-slides";
 import { cn } from "@/lib/utils";
 import type {
   TournamentDisplayBoardMatch,
+  TournamentDisplayResult,
   TournamentDisplayStandingRow,
 } from "@/services/display/tournament-display.service";
 
@@ -138,7 +139,13 @@ function MatchCell({ match }: { match: TournamentDisplayBoardMatch }) {
             key={index}
             className={cn(
               "flex items-center gap-3 text-[21px] leading-snug",
-              isDone && match.winner !== index ? "text-slate" : "text-bone font-bold",
+              // Owner request (2026-12-02): the winner's names and
+              // score stand out in green once a match is over.
+              isDone
+                ? match.winner === index
+                  ? "text-green font-extrabold"
+                  : "text-slate"
+                : "text-bone font-bold",
             )}
           >
             <span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
@@ -158,7 +165,89 @@ function MatchCell({ match }: { match: TournamentDisplayBoardMatch }) {
   );
 }
 
+// One finished match: the winner in green with its score, the loser in
+// grey underneath. `size` "lg" is the full-screen flash shown the moment
+// a match ends; "md" is a row of the Latest results screen.
+export function ResultRow({
+  result,
+  size,
+}: {
+  result: TournamentDisplayResult;
+  size: "md" | "lg";
+}) {
+  const large = size === "lg";
+  return (
+    <div
+      className={cn(
+        "border-line bg-navy-800 flex min-w-0 flex-col rounded-2xl border",
+        large ? "gap-4 px-10 py-8" : "gap-1 px-5 py-3",
+      )}
+    >
+      <span
+        className={cn(
+          "font-jetbrains text-slate block w-full overflow-hidden font-bold tracking-widest text-ellipsis whitespace-nowrap uppercase",
+          large ? "text-[20px]" : "text-[13px]",
+        )}
+      >
+        {result.label}
+        {result.status === "WALKOVER" ? " · Walkover" : ""}
+      </span>
+      {([result.team1, result.team2] as const).map((team, index) => {
+        const won = result.winner === index;
+        return (
+          <div
+            key={index}
+            className={cn(
+              "flex items-center gap-4 leading-tight",
+              large ? "text-[44px]" : "text-[24px]",
+              won ? "text-green font-extrabold" : "text-slate font-bold",
+            )}
+          >
+            <span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+              {team}
+            </span>
+            {won && large ? (
+              <span
+                className={cn(
+                  "bg-green text-navy-900 font-jetbrains shrink-0 rounded font-extrabold tracking-widest uppercase",
+                  large ? "px-3 py-1 text-[18px]" : "px-2 py-0.5 text-[12px]",
+                )}
+              >
+                Winner
+              </span>
+            ) : null}
+            <span
+              className={cn("font-jetbrains flex shrink-0 tabular-nums", large ? "gap-6" : "gap-4")}
+            >
+              {result.scores.map((game, gameIndex) => (
+                <span key={gameIndex} className={cn("text-right", large ? "w-[64px]" : "w-[36px]")}>
+                  {game[index]}
+                </span>
+              ))}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function TournamentTvBoardSlide({ slide }: { slide: Exclude<TvSlide, { kind: "courts" }> }) {
+  if (slide.kind === "results") {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+        <SlideHeading title="Newest first" subtitle="Latest results" />
+        {/* Two across: five rows stacked run off the bottom of a 720p
+            TV, and a cut-off row hides a whole match. */}
+        <div className="grid grid-cols-2 content-start gap-3">
+          {slide.results.map((result) => (
+            <ResultRow key={result.id} result={result} size="md" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   if (slide.kind === "standings") {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">

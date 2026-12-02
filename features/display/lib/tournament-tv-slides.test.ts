@@ -63,4 +63,16 @@ describe("buildTvSlides", () => {
     const bracket = slides.find((slide) => slide.kind === "bracket");
     expect(bracket?.columns.map((column) => column.label)).toEqual(["Semifinal", "Final"]);
   });
+
+  it("puts the latest results right after the courts", () => {
+    const results = matches(3, "done").map((match) => ({ ...match, label: "Mixed Doubles" }));
+    const slides = buildTvSlides([board], results);
+    expect(slides[0]).toEqual({ kind: "courts" });
+    expect(slides[1]).toEqual({ kind: "results", results });
+  });
+
+  it("rotates courts and results even before any board exists", () => {
+    const results = matches(1, "done").map((match) => ({ ...match, label: "Mixed Doubles" }));
+    expect(buildTvSlides([], results).map((slide) => slide.kind)).toEqual(["courts", "results"]);
+  });
 });

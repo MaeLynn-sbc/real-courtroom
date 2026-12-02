@@ -91,11 +91,18 @@ export function PublicMatchCard({
                 <div
                   key={index}
                   className={`flex items-center justify-between gap-3 text-sm ${
-                    isWinner ? "text-bone font-semibold" : "text-slate"
+                    isWinner ? "text-green font-bold" : "text-slate"
                   }`}
                 >
                   <span>
+                    {/* Owner request (2026-12-02): "highlight the names of
+                        whoever won and the score of the team winner". */}
                     {teamLabel(team, teamId ? teamPoolNumbers[teamId] : null)}
+                    {isWinner ? (
+                      <span className="bg-green text-navy-900 font-jetbrains ml-2 rounded px-1.5 py-0.5 align-middle text-[9px] font-extrabold tracking-[0.14em] uppercase">
+                        Winner
+                      </span>
+                    ) : null}
                     {servingIndex === index ? (
                       <span className="text-green ml-1.5" title="Serving" aria-label="serving">
                         {live && liveRecord
@@ -105,7 +112,9 @@ export function PublicMatchCard({
                     ) : null}
                   </span>
                   {match.scores.length > 0 ? (
-                    <span className="font-jetbrains tabular-nums">
+                    <span
+                      className={`font-jetbrains tabular-nums ${isWinner ? "text-base font-extrabold" : ""}`}
+                    >
                       {match.scores
                         .map((score) => (index === 0 ? score.team1Score : score.team2Score))
                         .join(" · ")}

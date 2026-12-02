@@ -1,6 +1,7 @@
 import type {
   TournamentDisplayBoardMatch,
   TournamentDisplayCategoryBoard,
+  TournamentDisplayResult,
   TournamentDisplayStandingRow,
 } from "@/services/display/tournament-display.service";
 
@@ -29,6 +30,9 @@ export interface TvMatchColumn {
 
 export type TvSlide =
   | { kind: "courts" }
+  // Owner request (2026-12-02): "a screen for the latest games and the
+  // scores. maybe 4-5 games history."
+  | { kind: "results"; results: TournamentDisplayResult[] }
   | {
       kind: "standings";
       title: string;
@@ -96,8 +100,17 @@ function boardSlides(board: TournamentDisplayCategoryBoard): TvSlide[] {
 // Always starts with the courts (index 0 is where an announcement jumps
 // back to). With no boards the courts are the only slide and nothing
 // rotates — the screen behaves exactly as it did before.
-export function buildTvSlides(boards: TournamentDisplayCategoryBoard[]): TvSlide[] {
-  const all = boards.flatMap(boardSlides);
+//
+// The latest results, when there are any, are the first board shown
+// after the courts — the freshest news on the screen.
+export function buildTvSlides(
+  boards: TournamentDisplayCategoryBoard[],
+  recentResults: TournamentDisplayResult[] = [],
+): TvSlide[] {
+  const all: TvSlide[] = boards.flatMap(boardSlides);
+  if (recentResults.length > 0) {
+    all.unshift({ kind: "results", results: recentResults });
+  }
   const slides: TvSlide[] = [{ kind: "courts" }];
   all.forEach((slide, index) => {
     if (index > 0 && index % BOARDS_BETWEEN_COURTS === 0) {
