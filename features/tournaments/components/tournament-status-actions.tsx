@@ -27,7 +27,10 @@ interface TournamentStatusActionsProps {
   currentStatus: TournamentStatus;
 }
 
-export function TournamentStatusActions({ tournamentId, currentStatus }: TournamentStatusActionsProps) {
+export function TournamentStatusActions({
+  tournamentId,
+  currentStatus,
+}: TournamentStatusActionsProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -49,34 +52,65 @@ export function TournamentStatusActions({ tournamentId, currentStatus }: Tournam
     return null;
   }
 
+  // Straight from draft to live is the "registration happened somewhere
+  // else" path — named for what it does, not "Start tournament", which
+  // would read as "the matches are starting now".
+  const labelFor = (status: TournamentStatus) =>
+    currentStatus === "DRAFT" && status === "IN_PROGRESS"
+      ? "Publish — no registration"
+      : STATUS_ACTION_LABELS[status];
+
   return (
-    <div className="flex flex-wrap gap-2">
-      {availableTransitions.map((status) =>
-        status === "CANCELLED" ? (
-          <ConfirmActionButton
-            key={status}
-            title="Cancel this tournament?"
-            description="This cancels the tournament for every registered team. This can't be undone."
-            confirmLabel={STATUS_ACTION_LABELS[status]}
-            cancelLabel="Keep tournament"
-            disabled={isPending}
-            onConfirm={() => handleTransition(status)}
-          >
-            {STATUS_ACTION_LABELS[status]}
-          </ConfirmActionButton>
-        ) : (
-          <Button
-            key={status}
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={isPending}
-            onClick={() => handleTransition(status)}
-          >
-            {STATUS_ACTION_LABELS[status]}
-          </Button>
-        ),
-      )}
+    <div className="flex flex-col gap-2">
+      {currentStatus === "DRAFT" ? (
+        <p className="text-muted-foreground text-sm">
+          A draft is hidden from the website. If the organizer already took the entries, use{" "}
+          <strong>Publish — no registration</strong>: the tournament goes live and you add the teams
+          yourself in each category.
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        {availableTransitions.map((status) =>
+          status === "CANCELLED" ? (
+            <ConfirmActionButton
+              key={status}
+              title="Cancel this tournament?"
+              description="This cancels the tournament for every registered team. This can't be undone."
+              confirmLabel={STATUS_ACTION_LABELS[status]}
+              cancelLabel="Keep tournament"
+              disabled={isPending}
+              onConfirm={() => handleTransition(status)}
+            >
+              {STATUS_ACTION_LABELS[status]}
+            </ConfirmActionButton>
+          ) : status === "COMPLETED" ? (
+            // Final — a completed tournament has no further status buttons.
+            <ConfirmActionButton
+              key={status}
+              title="Mark this tournament complete?"
+              description="It stays on the website with its results, and stops showing on /tourtv. This can't be undone."
+              confirmLabel={STATUS_ACTION_LABELS[status]}
+              cancelLabel="Not yet"
+              variant="outline"
+              disabled={isPending}
+              onConfirm={() => handleTransition(status)}
+            >
+              {STATUS_ACTION_LABELS[status]}
+            </ConfirmActionButton>
+          ) : (
+            <Button
+              key={status}
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={isPending}
+              onClick={() => handleTransition(status)}
+            >
+              {labelFor(status)}
+            </Button>
+          ),
+        )}
+      </div>
     </div>
   );
 }

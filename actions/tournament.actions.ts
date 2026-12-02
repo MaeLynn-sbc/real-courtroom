@@ -41,6 +41,8 @@ import {
 import { requireEmployee, requireEmployeeWithOpenShift, requirePermission } from "@/lib/action-auth";
 import { toActionError } from "@/lib/errors";
 import { matchService } from "@/services/tournaments/match.service";
+import { parseMatchSettings } from "@/services/tournaments/match-settings";
+import { matchTimingService } from "@/services/tournaments/match-timing.service";
 import { tournamentService } from "@/services/tournaments/tournament.service";
 import { umpireService } from "@/services/tournaments/umpire.service";
 import { getUploadService } from "@/services/upload/upload-service.factory";
@@ -845,6 +847,114 @@ export async function setTournamentUmpireCodeAction(
   } catch (error) {
     return {
       error: toActionError(error, { action: "setTournamentUmpireCodeAction", userId: authz.userId }),
+    };
+  }
+}
+
+// "2026-12-12T08:00" as typed into a datetime-local input. Parsed HERE,
+// on the server, which always runs on venue time (lib/env.ts) — so the
+// time means the same thing whatever the staff member's own device
+// thinks its timezone is.
+function parseVenueDateTime(value: unknown): Date | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+// Owner request (2026-12-02): "we will put a start to every match" — one
+// start time, a set number of minutes per match, as many matches at once
+// as there are courts.
+export async function autoAssignMatchTimesAction(
+  tournamentId: string,
+  input: { startAt: string; minutesPerMatch: number; courtCount: number },
+): Promise<TournamentActionState & { count?: number }> {
+  const authz = await requireTournamentsManage();
+  if (!authz.ok) {
+    return { error: authz.error };
+  }
+
+  const startAt = parseVenueDateTime(input?.startAt);
+  if (!startAt) {
+    return { error: "Pick the date and time of the first match." };
+  }
+  const minutesPerMatch = Number(input.minutesPerMatch);
+  const courtCount = Number(input.courtCount);
+  if (!Number.isInteger(minutesPerMatch) || minutesPerMatch < 5 || minutesPerMatch > 180) {
+    return { error: "Minutes per match must be between 5 and 180." };
+  }
+  if (!Number.isInteger(courtCount) || courtCount < 1 || courtCount > 20) {
+    return { error: "Courts must be between 1 and 20." };
+  }
+
+  try {
+    const result = await matchTimingService.autoAssign(
+      tournamentId,
+      { startAt, minutesPerMatch, courtCount },
+      authz.userId,
+    );
+    revalidateTournament(tournamentId);
+    return { error: null, count: result.count };
+  } catch (error) {
+    return {
+      error: toActionError(error, { action: "autoAssignMatchTimesAction", userId: authz.userId }),
+    };
+  }
+}
+
+// One match's time, edited by hand. An empty string clears it.
+export async function setMatchTimeAction(
+  tournamentId: string,
+  matchId: string,
+  value: string,
+): Promise<TournamentActionState> {
+  const authz = await requireTournamentsManage();
+  if (!authz.ok) {
+    return { error: authz.error };
+  }
+
+  const scheduledAt = value === "" ? null : parseVenueDateTime(value);
+  if (value !== "" && !scheduledAt) {
+    return { error: "That isn't a valid date and time." };
+  }
+
+  try {
+    await matchTimingService.setTime(tournamentId, matchId, scheduledAt, authz.userId);
+    revalidateTournament(tournamentId);
+    return { error: null };
+  } catch (error) {
+    return { error: toActionError(error, { action: "setMatchTimeAction", userId: authz.userId }) };
+  }
+}
+
+// Owner request (2026-12-02): "give me an option also to the settings in
+// every tournament to adjust the time and all." Whatever arrives is run
+// through parseMatchSettings, so an out-of-range value can never be
+// stored — it falls back to that setting's default.
+export async function setTournamentMatchSettingsAction(
+  tournamentId: string,
+  input: unknown,
+): Promise<TournamentActionState> {
+  const authz = await requireTournamentsManage();
+  if (!authz.ok) {
+    return { error: authz.error };
+  }
+
+  try {
+    await tournamentService.updateMatchSettings(
+      tournamentId,
+      parseMatchSettings(input),
+      authz.userId,
+    );
+    revalidateTournament(tournamentId);
+    return { error: null };
+  } catch (error) {
+    return {
+      error: toActionError(error, {
+        action: "setTournamentMatchSettingsAction",
+        userId: authz.userId,
+      }),
     };
   }
 }

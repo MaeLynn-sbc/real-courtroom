@@ -1,8 +1,13 @@
 import type { MatchWithTeams } from "@/features/tournaments/components/match-card";
 import type { MatchStatus } from "@/lib/generated/prisma/enums";
-import { readLiveState } from "@/services/tournaments/umpire-scoring";
+import { readLiveState, serverDots } from "@/services/tournaments/umpire-scoring";
 
-const timeFormatter = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const timeFormatter = new Intl.DateTimeFormat("en-PH", {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
 
 const STATUS_LABELS: Record<MatchStatus, string> = {
   SCHEDULED: "Scheduled",
@@ -15,12 +20,17 @@ const STATUS_LABELS: Record<MatchStatus, string> = {
 // Owner request (2026-08-12): "can the team has numbers. like what
 // number they are in the pool or bracket" — optional "1a"/"2a" prefix,
 // same convention as match-card.tsx's own teamLabel.
-function teamLabel(team: MatchWithTeams["team1"] | MatchWithTeams["team2"], number?: string | null): string {
+function teamLabel(
+  team: MatchWithTeams["team1"] | MatchWithTeams["team2"],
+  number?: string | null,
+): string {
   if (!team) {
     return "BYE";
   }
   const player1Name = team.player1.user.name ?? "Unknown player";
-  const base = team.player2 ? `${player1Name} / ${team.player2.user.name ?? "Unknown player"}` : player1Name;
+  const base = team.player2
+    ? `${player1Name} / ${team.player2.user.name ?? "Unknown player"}`
+    : player1Name;
   return number ? `${number}. ${base}` : base;
 }
 
@@ -41,7 +51,8 @@ export function PublicMatchCard({
   const isLive = match.status === "IN_PROGRESS";
   // Present only when the match is being scored from the umpire app —
   // then the card can show who is serving, not just the running score.
-  const live = isLive ? readLiveState(match.liveState)?.state : undefined;
+  const liveRecord = isLive ? readLiveState(match.liveState) : null;
+  const live = liveRecord?.state;
   const servingIndex = live?.phase === "playing" ? live.servingTeam : null;
 
   return (
@@ -87,7 +98,9 @@ export function PublicMatchCard({
                     {teamLabel(team, teamId ? teamPoolNumbers[teamId] : null)}
                     {servingIndex === index ? (
                       <span className="text-green ml-1.5" title="Serving" aria-label="serving">
-                        ●
+                        {live && liveRecord
+                          ? serverDots(liveRecord.record.config.doubles, live.serverNumber)
+                          : "●"}
                       </span>
                     ) : null}
                   </span>

@@ -4,6 +4,7 @@ import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import type { UmpireSession } from "@/lib/umpire-session";
 import { matchService } from "@/services/tournaments/match.service";
+import { parseMatchSettings, settingsStageFor } from "@/services/tournaments/match-settings";
 import {
   gameScores,
   parseLiveRecord,
@@ -37,7 +38,14 @@ const matchInclude = {
   team2: { include: { player1: playerSelect, player2: playerSelect } },
   court: { select: { name: true } },
   scores: { orderBy: { setNumber: "asc" } },
-  tournamentCategory: { select: { id: true, name: true, tournamentId: true } },
+  tournamentCategory: {
+    select: {
+      id: true,
+      name: true,
+      tournamentId: true,
+      tournament: { select: { matchSettings: true } },
+    },
+  },
 } satisfies Prisma.MatchInclude;
 
 type MatchRow = Prisma.MatchGetPayload<{ include: typeof matchInclude }>;
@@ -56,11 +64,19 @@ export interface UmpireMatchView {
   round: number | null;
   poolLabel: string | null;
   courtName: string | null;
+  /** Estimated start time (ISO), set by the desk. Null = no time given. */
+  scheduledAt: string | null;
   status: MatchStatus;
   /** Null second team = a bye; nothing to score. */
   teams: [UmpireTeamView, UmpireTeamView | null];
   scores: [number, number][];
   winnerTeamIndex: TeamIndex | null;
+  /**
+   * The format the tournament's settings give a match at this stage
+   * (pool to 11, semifinals to 15, …) — what the setup screen opens with.
+   * The umpire can still change it before starting.
+   */
+  suggestedFormat: Omit<UmpireConfig, "doubles">;
   record: LiveMatchRecord | null;
   rev: number;
   umpireName: string | null;
@@ -90,6 +106,8 @@ function teamView(team: MatchRow["team1"] | MatchRow["team2"]): UmpireTeamView |
 }
 
 function toView(match: MatchRow): UmpireMatchView {
+  const settings = parseMatchSettings(match.tournamentCategory?.tournament.matchSettings);
+  const stageFormat = settings.formats[settingsStageFor(match.stage)];
   return {
     id: match.id,
     categoryId: match.tournamentCategoryId,
@@ -98,11 +116,17 @@ function toView(match: MatchRow): UmpireMatchView {
     round: match.round,
     poolLabel: match.poolLabel,
     courtName: match.court?.name ?? null,
+    scheduledAt: match.scheduledAt?.toISOString() ?? null,
     status: match.status,
     teams: [teamView(match.team1) as UmpireTeamView, teamView(match.team2)],
     scores: match.scores.map((score) => [score.team1Score, score.team2Score]),
     winnerTeamIndex:
       match.winnerTeamId === null ? null : match.winnerTeamId === match.team1Id ? 0 : 1,
+    suggestedFormat: {
+      ...stageFormat,
+      timeoutsPerGame: settings.timeoutsPerGame,
+      timeoutSeconds: settings.timeoutSeconds,
+    },
     record: parseLiveRecord(match.liveState),
     rev: match.liveRev,
     umpireName: match.umpireName,

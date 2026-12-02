@@ -6,15 +6,28 @@ import { buttonVariants } from "@/components/ui/button";
 
 import { CategoryForm } from "@/features/tournaments/components/category-form";
 import { CategoryList } from "@/features/tournaments/components/category-list";
+import { TournamentMatchSettingsForm } from "@/features/tournaments/components/tournament-match-settings-form";
+import { TournamentMatchTimes } from "@/features/tournaments/components/tournament-match-times";
+import { matchRoundLabel } from "@/features/umpire/lib/match-label";
 import { TournamentLogoUpload } from "@/features/tournaments/components/tournament-logo-upload";
 import { TournamentPaymentSettingToggle } from "@/features/tournaments/components/tournament-payment-setting-toggle";
 import { TournamentSlugForm } from "@/features/tournaments/components/tournament-slug-form";
 import { TournamentUmpireCodeForm } from "@/features/tournaments/components/tournament-umpire-code-form";
 import { TournamentStatusActions } from "@/features/tournaments/components/tournament-status-actions";
 import { TournamentStatusBadge } from "@/features/tournaments/components/tournament-status-badge";
+import { courtService } from "@/services/court/court.service";
+import { parseMatchSettings } from "@/services/tournaments/match-settings";
+import { matchTimingService } from "@/services/tournaments/match-timing.service";
 import { tournamentService } from "@/services/tournaments/tournament.service";
 
 const dateFormatter = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium" });
+
+// A Date as a datetime-local input wants it ("2026-12-12T08:00"), in the
+// server's own time — which is venue time (lib/env.ts).
+function toDateTimeInputValue(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 interface TournamentDetailPageProps {
   params: Promise<{ tournamentId: string }>;
@@ -34,13 +47,22 @@ export default async function TournamentDetailPage({ params }: TournamentDetailP
     notFound();
   }
 
+  const [upcomingMatches, courts] = await Promise.all([
+    matchTimingService.listUpcoming(tournamentId),
+    courtService.listCourts(),
+  ]);
+  const matchSettings = parseMatchSettings(tournament.matchSettings);
+  const firstMatchDefault = new Date(tournament.startDate);
+  firstMatchDefault.setHours(8, 0, 0, 0);
+
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{tournament.name}</h1>
           <p className="text-muted-foreground text-sm">
-            {dateFormatter.format(tournament.startDate)} – {dateFormatter.format(tournament.endDate)}
+            {dateFormatter.format(tournament.startDate)} –{" "}
+            {dateFormatter.format(tournament.endDate)}
             {tournament.venueInfo ? ` · ${tournament.venueInfo}` : ""}
           </p>
           {tournament.description ? (
@@ -87,6 +109,43 @@ export default async function TournamentDetailPage({ params }: TournamentDetailP
           needed.
         </p>
         <TournamentUmpireCodeForm tournamentId={tournament.id} umpireCode={tournament.umpireCode} />
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-medium">Match settings</h2>
+        <p className="text-muted-foreground text-sm">
+          How matches are played in this tournament: the game format for each stage, the time set
+          aside per match, and the timeouts.
+        </p>
+        <TournamentMatchSettingsForm
+          key={JSON.stringify(matchSettings)}
+          tournamentId={tournament.id}
+          settings={matchSettings}
+        />
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-medium">Match times</h2>
+        <p className="text-muted-foreground text-sm">
+          The estimated start time of each match — shown on the public page, in the umpire app and
+          on /tourtv. Fill them all in one go, then change any single match by hand.
+        </p>
+        <TournamentMatchTimes
+          tournamentId={tournament.id}
+          defaultStart={toDateTimeInputValue(firstMatchDefault)}
+          key={matchSettings.minutesPerMatch}
+          defaultMinutes={matchSettings.minutesPerMatch}
+          defaultCourtCount={Math.max(1, courts.length)}
+          items={upcomingMatches.map((match) => ({
+            id: match.id,
+            label: `${match.categoryName} · ${matchRoundLabel(match)}`,
+            team1: match.team1,
+            team2: match.team2,
+            courtName: match.courtName,
+            isLive: match.status === "IN_PROGRESS",
+            time: match.scheduledAt ? toDateTimeInputValue(match.scheduledAt) : "",
+          }))}
+        />
       </section>
 
       <section className="flex flex-col gap-3">

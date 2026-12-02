@@ -1,7 +1,11 @@
 import { formatMatchAnnouncement } from "./tournament-tv-display-client";
 import type { TournamentDisplayMatch } from "@/services/display/tournament-display.service";
 
-function match(team1Names: string[], team2Names: string[], courtName = "Court 2"): TournamentDisplayMatch {
+function match(
+  team1Names: string[],
+  team2Names: string[],
+  courtName = "Court 2",
+): TournamentDisplayMatch {
   return {
     id: "match-1",
     courtName,
@@ -11,6 +15,10 @@ function match(team1Names: string[], team2Names: string[], courtName = "Court 2"
     status: "SCHEDULED",
     announcementRequestedAt: null,
     stagedSlot: null,
+    scheduledAt: null,
+    scores: [],
+    servingTeam: null,
+    servingDots: null,
   };
 }
 
@@ -23,8 +31,12 @@ describe("formatMatchAnnouncement", () => {
 
   it("joins a doubles pair with 'and', on both sides", () => {
     expect(
-      formatMatchAnnouncement(match(["Mae Tanaka", "Jane Cruz"], ["John Alba", "Ben Bautista"], "Court 1")),
-    ).toBe("Attention: Mae Tanaka and Jane Cruz, versus John Alba and Ben Bautista, please proceed to Court 1.");
+      formatMatchAnnouncement(
+        match(["Mae Tanaka", "Jane Cruz"], ["John Alba", "Ben Bautista"], "Court 1"),
+      ),
+    ).toBe(
+      "Attention: Mae Tanaka and Jane Cruz, versus John Alba and Ben Bautista, please proceed to Court 1.",
+    );
   });
 
   // Owner request (2026-08-15): "can the voice announcement read the

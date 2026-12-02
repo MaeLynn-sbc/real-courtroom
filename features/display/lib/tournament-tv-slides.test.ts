@@ -1,0 +1,66 @@
+import { buildTvSlides } from "@/features/display/lib/tournament-tv-slides";
+import type {
+  TournamentDisplayBoardMatch,
+  TournamentDisplayCategoryBoard,
+} from "@/services/display/tournament-display.service";
+
+function matches(count: number, prefix: string): TournamentDisplayBoardMatch[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `${prefix}-${index}`,
+    team1: "A",
+    team2: "B",
+    scores: [],
+    winner: null,
+    status: "SCHEDULED",
+    scheduledAt: null,
+    courtName: null,
+  }));
+}
+
+const row = { team: "A / B", number: null, played: 0, wins: 0, losses: 0, pointDifferential: 0 };
+
+const board: TournamentDisplayCategoryBoard = {
+  id: "cat",
+  name: "Mixed Doubles",
+  standings: [
+    { label: "A", rows: [row] },
+    { label: "B", rows: [row] },
+    { label: "C", rows: [row] },
+  ],
+  groups: [
+    { label: "Pool A", playoff: false, matches: matches(10, "a") },
+    { label: "Semifinal", playoff: true, matches: matches(2, "sf") },
+    { label: "Final", playoff: true, matches: matches(1, "f") },
+  ],
+};
+
+describe("buildTvSlides", () => {
+  it("is only the courts when there are no boards — nothing rotates", () => {
+    expect(buildTvSlides([])).toEqual([{ kind: "courts" }]);
+  });
+
+  it("starts on the courts and brings them back after every two boards", () => {
+    const kinds = buildTvSlides([board]).map((slide) => slide.kind);
+    expect(kinds).toEqual([
+      "courts",
+      "standings", // pools A + B
+      "standings", // pool C
+      "courts",
+      "matches", // Pool A 1/2
+      "matches", // Pool A 2/2
+      "courts",
+      "bracket", // Semifinal | Final
+    ]);
+  });
+
+  it("pages a long pool and puts the knockout rounds side by side", () => {
+    const slides = buildTvSlides([board]);
+    const pages = slides.filter((slide) => slide.kind === "matches");
+    expect(pages.map((slide) => [slide.subtitle, slide.matches.length])).toEqual([
+      ["Pool A (1/2)", 8],
+      ["Pool A (2/2)", 2],
+    ]);
+    const bracket = slides.find((slide) => slide.kind === "bracket");
+    expect(bracket?.columns.map((column) => column.label)).toEqual(["Semifinal", "Final"]);
+  });
+});

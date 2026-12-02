@@ -23,6 +23,10 @@ import {
   generateSingleEliminationRound1,
 } from "@/services/tournaments/bracket-generator";
 import { looksLikeCuid, slugifyTournamentName } from "@/services/tournaments/tournament-slug";
+import {
+  parseMatchSettings,
+  type TournamentMatchSettings,
+} from "@/services/tournaments/match-settings";
 import { canTransitionTournamentStatus } from "@/services/tournaments/tournament-status";
 import { getUploadService } from "@/services/upload/upload-service.factory";
 import { SYSTEM_ROLES } from "@/types/roles";
@@ -99,6 +103,49 @@ export class TournamentService {
   // instead of 404ing. Slug is tried first: it's the canonical form, and
   // looksLikeCuid only disambiguates the (theoretical) case of a slug
   // shaped exactly like a cuid.
+  // Owner request (2026-12-02): per-tournament match settings. Always
+  // stored already normalised (parseMatchSettings), so what is saved is
+  // exactly what every reader will get back.
+  async updateMatchSettings(
+    tournamentId: string,
+    settings: TournamentMatchSettings,
+    actorUserId: string,
+  ): Promise<void> {
+    const existing = await prisma.tournament.findUniqueOrThrow({
+      where: { id: tournamentId },
+      select: { matchSettings: true },
+    });
+    const next = parseMatchSettings(settings);
+    await prisma.tournament.update({
+      where: { id: tournamentId },
+      data: { matchSettings: JSON.parse(JSON.stringify(next)) },
+    });
+    await this.writeAuditLog({
+      actorUserId,
+      action: "tournament.match_settings_updated",
+      entityType: "Tournament",
+      entityId: tournamentId,
+      oldValues: { matchSettings: existing.matchSettings },
+      newValues: { matchSettings: next },
+    });
+  }
+
+  // The exact slug if a live tournament has it, else the newest
+  // non-draft tournament whose slug starts with it. See app/illcity.
+  async findSlugStartingWith(prefix: string): Promise<string | null> {
+    const candidates = await prisma.tournament.findMany({
+      where: {
+        deletedAt: null,
+        status: { notIn: ["DRAFT", "CANCELLED"] },
+        slug: { startsWith: prefix },
+      },
+      select: { slug: true },
+      orderBy: { startDate: "desc" },
+    });
+    const exact = candidates.find((candidate) => candidate.slug === prefix);
+    return (exact ?? candidates[0])?.slug ?? null;
+  }
+
   async getTournamentBySlugOrId(slugOrId: string) {
     if (!looksLikeCuid(slugOrId)) {
       const bySlug = await prisma.tournament.findUnique({

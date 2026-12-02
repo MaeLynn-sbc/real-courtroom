@@ -48,6 +48,7 @@ const configSchema = z.object({
   winBy: z.union([z.literal(1), z.literal(2)]),
   bestOf: z.number().refine((value) => [1, 3, 5].includes(value)),
   timeoutsPerGame: z.number().int().min(0).max(5),
+  timeoutSeconds: z.number().int().min(15).max(300).optional(),
   doubles: z.boolean(),
 });
 

@@ -12,6 +12,7 @@ import {
   umpireGetMatchAction,
   umpireStartScoringAction,
 } from "@/actions/umpire.actions";
+import { formatTimeoutLength } from "@/services/tournaments/match-settings";
 import { matchRoundLabel, teamName } from "@/features/umpire/lib/match-label";
 import type {
   UmpireMatchView,
@@ -19,7 +20,6 @@ import type {
   UmpireOpResult,
 } from "@/services/tournaments/umpire.service";
 import {
-  defaultTimeoutsPerGame,
   endChangeDue,
   eventError,
   nextGameDefaults,
@@ -28,7 +28,8 @@ import {
   replay,
   rightCourtPlayer,
   scoreCall,
-  TIMEOUT_DURATION_MS,
+  serverDots,
+  timeoutDurationMs,
   type LiveMatchRecord,
   type LiveState,
   type PlayerIndex,
@@ -50,7 +51,6 @@ import {
 
 type StartGameEvent = Extract<UmpireEvent, { type: "START_GAME" }>;
 
-const FORMAT_STORAGE_KEY = "umpire-format-v1";
 const POLL_MS = 5_000;
 const RETRY_MS = 2_000;
 
@@ -127,6 +127,72 @@ function Choice<T extends string | number>({
   );
 }
 
+// Owner request (2026-12-02): "add option for toss coin in the app" —
+// "it's usually serve or court … then the umpire will just assign the
+// team who will serve." So the toss only names the winner. The winner
+// tells the umpire whether they take the serve or the court, the other
+// team takes what's left, and the umpire sets "Serves first" and the
+// sides with the ordinary buttons below. Optional: an umpire who tossed
+// a real coin skips it. The toss itself isn't stored.
+function CoinToss({ teams }: { teams: [string, string] }) {
+  const [flipping, setFlipping] = useState(false);
+  const [winner, setWinner] = useState<TeamIndex | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    },
+    [],
+  );
+
+  function toss() {
+    // crypto, not Math.random — a toss nobody can argue was "due".
+    const values = new Uint32Array(1);
+    window.crypto.getRandomValues(values);
+    const result: TeamIndex = values[0] % 2 === 0 ? 0 : 1;
+    setFlipping(true);
+    setWinner(null);
+    timerRef.current = window.setTimeout(() => {
+      setFlipping(false);
+      setWinner(result);
+    }, 1200);
+  }
+
+  return (
+    <div className="border-line bg-navy-800 flex flex-col gap-2 rounded-xl border p-4">
+      <div className="flex items-center justify-between gap-3">
+        <span className="font-jetbrains text-slate text-[11px] font-bold tracking-[0.18em] uppercase">
+          Coin toss
+        </span>
+        <button type="button" className={SECONDARY} onClick={toss} disabled={flipping}>
+          {flipping ? "Tossing…" : winner === null ? "Toss coin" : "Toss again"}
+        </button>
+      </div>
+
+      <p className="text-bone min-h-7 text-lg font-bold" role="status" aria-live="polite">
+        {flipping ? (
+          <span className="text-slate inline-block animate-pulse">Coin in the air…</span>
+        ) : winner !== null ? (
+          <>
+            <span className="text-green">{teams[winner]}</span> won the toss
+          </>
+        ) : (
+          <span className="text-slate text-sm font-normal">Optional.</span>
+        )}
+      </p>
+      {winner !== null && !flipping ? (
+        <p className="text-slate text-sm">
+          They choose <strong className="text-bone">serve or court</strong>; the other team gets the
+          other. Then set who serves first and the sides below.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function Modal({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div
@@ -148,15 +214,6 @@ const PRIMARY =
 const SECONDARY =
   "border-line text-bone bg-navy-800 min-h-12 rounded-xl border px-4 text-base font-semibold disabled:opacity-40";
 
-function loadSavedFormat(): Partial<UmpireConfig> {
-  try {
-    const raw = window.localStorage.getItem(FORMAT_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Partial<UmpireConfig>) : {};
-  } catch {
-    return {};
-  }
-}
-
 // Who serves first, each team's starting server, and which side each team
 // is on. Asked before game 1 (with the match format) and again before
 // every later game (pre-filled: ends swapped, the other team serving).
@@ -177,27 +234,19 @@ function GameSetup({
   busy: boolean;
   onStart: (start: StartGameEvent, config: UmpireConfig) => void;
 }) {
-  const [pointsToWin, setPointsToWin] = useState<number>(11);
-  const [winBy, setWinBy] = useState<1 | 2>(2);
-  const [bestOf, setBestOf] = useState<number>(1);
-  const [timeoutsPerGame, setTimeoutsPerGame] = useState<number>(2);
+  // Opens with the format the tournament's settings give this stage
+  // (pool to 11, semifinals and finals to 15, …). The umpire can still
+  // change it for this one match before starting.
+  const suggested = view.suggestedFormat;
+  const [pointsToWin, setPointsToWin] = useState<number>(suggested.pointsToWin);
+  const [winBy, setWinBy] = useState<1 | 2>(suggested.winBy);
+  const [bestOf, setBestOf] = useState<number>(suggested.bestOf);
+  const [timeoutsPerGame, setTimeoutsPerGame] = useState<number>(suggested.timeoutsPerGame);
   const [servingTeam, setServingTeam] = useState<TeamIndex>(defaults.servingTeam);
   const [firstServers, setFirstServers] = useState<[PlayerIndex, PlayerIndex]>(
     defaults.firstServers,
   );
   const [leftTeam, setLeftTeam] = useState<TeamIndex>(defaults.leftTeam);
-
-  // The umpire's last format is almost always the next match's format too.
-  useEffect(() => {
-    if (!withFormat) {
-      return;
-    }
-    const saved = loadSavedFormat();
-    if (saved.pointsToWin) setPointsToWin(saved.pointsToWin);
-    if (saved.winBy) setWinBy(saved.winBy);
-    if (saved.bestOf) setBestOf(saved.bestOf);
-    if (typeof saved.timeoutsPerGame === "number") setTimeoutsPerGame(saved.timeoutsPerGame);
-  }, [withFormat]);
 
   const teamOptions = ([0, 1] as const).map((index) => ({
     value: index,
@@ -205,14 +254,14 @@ function GameSetup({
   }));
 
   function handleStart() {
-    const config: UmpireConfig = { pointsToWin, winBy, bestOf, timeoutsPerGame, doubles };
-    if (withFormat) {
-      try {
-        window.localStorage.setItem(FORMAT_STORAGE_KEY, JSON.stringify(config));
-      } catch {
-        // Private mode — fine, it's only a convenience.
-      }
-    }
+    const config: UmpireConfig = {
+      pointsToWin,
+      winBy,
+      bestOf,
+      timeoutsPerGame,
+      timeoutSeconds: suggested.timeoutSeconds,
+      doubles,
+    };
     onStart({ type: "START_GAME", servingTeam, firstServers, leftTeam }, config);
   }
 
@@ -223,10 +272,7 @@ function GameSetup({
           <Choice
             label="Game to"
             value={pointsToWin}
-            onChange={(value) => {
-              setPointsToWin(value);
-              setTimeoutsPerGame(defaultTimeoutsPerGame(value));
-            }}
+            onChange={setPointsToWin}
             options={[11, 15, 21].map((value) => ({ value, label: String(value) }))}
           />
           <Choice
@@ -249,13 +295,15 @@ function GameSetup({
             ]}
           />
           <Choice
-            label="Timeouts per team, per game (1 minute each)"
+            label={`Timeouts per team, per game (${formatTimeoutLength(suggested.timeoutSeconds ?? 60)} each)`}
             value={timeoutsPerGame}
             onChange={setTimeoutsPerGame}
             options={[0, 1, 2, 3].map((value) => ({ value, label: String(value) }))}
           />
         </>
       ) : null}
+
+      {withFormat ? <CoinToss teams={[teamName(view.teams[0]), teamName(view.teams[1])]} /> : null}
 
       <Choice
         label={`Serves first — game ${gameNumber}`}
@@ -292,10 +340,13 @@ function GameSetup({
 
 function TimeoutOverlay({
   teamLabel,
+  lengthLabel,
   endsAtLocal,
   onResume,
 }: {
   teamLabel: string;
+  /** "1 minute", "30 seconds" — the tournament's timeout length. */
+  lengthLabel: string;
   endsAtLocal: number;
   onResume: () => void;
 }) {
@@ -347,7 +398,7 @@ function TimeoutOverlay({
           ? "Time in!"
           : remaining <= 15
             ? "15 seconds — call the players back"
-            : "1 minute timeout"}
+            : `${lengthLabel} timeout`}
       </p>
       <button type="button" className={`${PRIMARY} w-full max-w-sm`} onClick={onResume}>
         Resume play
@@ -535,7 +586,14 @@ function TeamPanel({
                   {rightPlayer === index ? "Right" : "Left"}
                 </span>
               ) : null}
-              {isServer ? <span aria-label="serving">●</span> : null}
+              {/* One dot = first server, two dots = second server
+                  (owner request, 2026-12-02). Singles has no second
+                  server, so it is always one. */}
+              {isServer ? (
+                <span aria-label={`serving, server ${state.serverNumber}`}>
+                  {serverDots(config.doubles, state.serverNumber)}
+                </span>
+              ) : null}
             </li>
           );
         })}
@@ -966,7 +1024,7 @@ export function UmpireScorer({ initialView }: { initialView: UmpireMatchView }) 
       const remainingByServer = state.activeTimeout.endsAt - Date.now();
       timeoutEndsLocalRef.current = {
         key,
-        endsAt: Date.now() + Math.min(TIMEOUT_DURATION_MS, Math.max(0, remainingByServer)),
+        endsAt: Date.now() + Math.min(timeoutDurationMs(config), Math.max(0, remainingByServer)),
       };
     }
     timeoutEndsLocal = timeoutEndsLocalRef.current.endsAt;
@@ -1040,6 +1098,7 @@ export function UmpireScorer({ initialView }: { initialView: UmpireMatchView }) 
       {timeoutEndsLocal !== null && state.activeTimeout ? (
         <TimeoutOverlay
           teamLabel={names[state.activeTimeout.team]}
+          lengthLabel={formatTimeoutLength(timeoutDurationMs(config) / 1000)}
           endsAtLocal={timeoutEndsLocal}
           onResume={() => dispatch({ kind: "event", event: { type: "END_TIMEOUT" } })}
         />

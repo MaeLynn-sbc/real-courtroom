@@ -6,7 +6,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Logo } from "@/components/shared/logo";
 import { createAnnouncementRepeater } from "@/features/display/lib/announcement-repeater";
 import { cn } from "@/lib/utils";
-import type { TournamentDisplayData, TournamentDisplayMatch } from "@/services/display/tournament-display.service";
+import {
+  buildTvSlides,
+  TV_BOARD_SLIDE_MS,
+  TV_COURTS_SLIDE_MS,
+} from "@/features/display/lib/tournament-tv-slides";
+import { TournamentTvBoardSlide } from "@/features/display/components/tournament-tv-board-slide";
+import type {
+  TournamentDisplayData,
+  TournamentDisplayMatch,
+} from "@/services/display/tournament-display.service";
 
 // Every match the service returns, across every court's queue plus the
 // not-yet-scheduled bucket — used for the announcement token diff and
@@ -46,6 +55,18 @@ function joinNamesForSpeech(names: string[]): string {
 // Same formatters as tv-display-client.tsx's own clock (owner request,
 // 2026-08-15: "i want it to be the same as /tv").
 const clockFormatter = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
+// A match's estimated start, in venue time whatever the TV box's own
+// clock zone is.
+const matchTimeFormatter = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "Asia/Manila",
+});
+
+function matchTime(match: TournamentDisplayMatch): string | null {
+  return match.scheduledAt ? matchTimeFormatter.format(new Date(match.scheduledAt)) : null;
+}
+
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
   weekday: "long",
   month: "short",
@@ -88,6 +109,34 @@ export function TournamentTvDisplayClient({
   // own `now` state (owner request, 2026-08-15: "i want it to be the
   // same as /tv").
   const [now, setNow] = useState(() => Date.now());
+
+  // Owner request (2026-12-02): "we only have 1 tv and small 1 … i want
+  // that it be alternate with the brackets and the points system." The
+  // screen takes turns: the courts, then standings/matches boards, with
+  // the courts coming back between every two boards (see
+  // tournament-tv-slides.ts). `slideTurn` restarts the timer when an
+  // announcement forces the courts back on screen.
+  const [slideIndex, setSlideIndex] = useState(0);
+  const [slideTurn, setSlideTurn] = useState(0);
+  const slides = useMemo(() => buildTvSlides(data.boards ?? []), [data.boards]);
+  const slide = slides[slideIndex % slides.length];
+
+  // Keyed on the slide COUNT and the current slide's kind, not on
+  // `slides` itself: every poll (and every live point) hands back a new
+  // array, and restarting the timer each time would keep the screen from
+  // ever turning.
+  const slideCount = slides.length;
+  const slideKind = slide.kind;
+  useEffect(() => {
+    if (slideCount <= 1) {
+      return;
+    }
+    const id = setTimeout(
+      () => setSlideIndex((index) => (index + 1) % slideCount),
+      slideKind === "courts" ? TV_COURTS_SLIDE_MS : TV_BOARD_SLIDE_MS,
+    );
+    return () => clearTimeout(id);
+  }, [slideCount, slideKind, slideIndex, slideTurn]);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const mountedAtRef = useRef(Date.now());
@@ -142,7 +191,8 @@ export function TournamentTvDisplayClient({
         .getVoices()
         .find(
           (candidate) =>
-            candidate.name === announcementVoice!.name && candidate.lang === announcementVoice!.lang,
+            candidate.name === announcementVoice!.name &&
+            candidate.lang === announcementVoice!.lang,
         );
       if (match) {
         resolvedVoiceRef.current = match;
@@ -176,7 +226,12 @@ export function TournamentTvDisplayClient({
 
   const enqueueAnnouncement = useCallback(
     (text: string) => {
-      if (!text || mutedRef.current || typeof window === "undefined" || !("speechSynthesis" in window)) {
+      if (
+        !text ||
+        mutedRef.current ||
+        typeof window === "undefined" ||
+        !("speechSynthesis" in window)
+      ) {
         return;
       }
       speechQueueRef.current.push(text);
@@ -200,6 +255,10 @@ export function TournamentTvDisplayClient({
       const text = formatMatchAnnouncement(match);
       if (!text) return;
       announcementRepeater.schedule(text);
+      // A team being called must be able to SEE its court while it is
+      // read out — back to the courts, with a fresh full turn.
+      setSlideIndex(0);
+      setSlideTurn((turn) => turn + 1);
     },
     [announcementRepeater],
   );
@@ -313,7 +372,7 @@ export function TournamentTvDisplayClient({
           <button
             type="button"
             onClick={handleStart}
-            className="bg-green text-navy-900 rounded-full px-8 py-4 text-xl font-bold uppercase tracking-wide"
+            className="bg-green text-navy-900 rounded-full px-8 py-4 text-xl font-bold tracking-wide uppercase"
           >
             Start display
           </button>
@@ -370,7 +429,7 @@ export function TournamentTvDisplayClient({
           <b className="font-display block text-[clamp(24px,3.5vw,36px)] leading-none font-extrabold">
             {clockFormatter.format(now)}
           </b>
-          <span className="font-mono text-slate block text-xs tracking-[0.2em] uppercase">
+          <span className="text-slate block font-mono text-xs tracking-[0.2em] uppercase">
             {dateFormatter.format(now)}
           </span>
           <span
@@ -379,9 +438,7 @@ export function TournamentTvDisplayClient({
               reconnecting ? "text-warning" : "text-slate",
             )}
           >
-            {reconnecting
-              ? "Reconnecting…"
-              : `Live · Updates every ${refreshIntervalSeconds}s`}
+            {reconnecting ? "Reconnecting…" : `Live · Updates every ${refreshIntervalSeconds}s`}
           </span>
         </div>
       </div>
@@ -396,18 +453,38 @@ export function TournamentTvDisplayClient({
           — a long list of who hasn't been called yet isn't useful to
           someone watching the venue screen, only who's on court or
           queued up next. */}
-      {data.courts.length === 0 ? (
+      {slide.kind !== "courts" ? (
+        <TournamentTvBoardSlide slide={slide} />
+      ) : data.courts.length === 0 ? (
         <p className="text-slate text-lg">No matches right now.</p>
       ) : (
         <>
           <div className="flex min-h-0 flex-1 flex-col gap-4">
             {data.courts.map((court) => (
-              <CourtCard key={court.courtName} courtName={court.courtName} matches={court.matches} />
+              <CourtCard
+                key={court.courtName}
+                courtName={court.courtName}
+                matches={court.matches}
+              />
             ))}
           </div>
           <NextUpRow staged={data.staged} />
         </>
       )}
+
+      {slides.length > 1 ? (
+        <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center gap-1.5">
+          {slides.map((entry, index) => (
+            <span
+              key={index}
+              className={cn(
+                "h-1.5 rounded-full",
+                index === slideIndex % slides.length ? "bg-green w-6" : "bg-slate/40 w-1.5",
+              )}
+            />
+          ))}
+        </div>
+      ) : null}
 
       {speechSupported ? (
         <button
@@ -428,7 +505,9 @@ export function TournamentTvDisplayClient({
 // shows as the smaller "Next up" line inside CourtRow instead of its
 // own badge.
 function queueBadge(match: TournamentDisplayMatch): { label: string; tone: "now" | "next" } {
-  return match.status === "IN_PROGRESS" ? { label: "In progress", tone: "now" } : { label: "Up now", tone: "next" };
+  return match.status === "IN_PROGRESS"
+    ? { label: "In progress", tone: "now" }
+    : { label: "Up now", tone: "next" };
 }
 
 // Owner request (2026-08-15): "1 team per line" — the main court box
@@ -458,12 +537,16 @@ function TeamsLine({ match, size }: { match: TournamentDisplayMatch; size: "lg" 
     return (
       <div className="flex w-full flex-col gap-0.5">
         <span className="block w-full max-w-full overflow-hidden text-sm leading-snug font-semibold text-ellipsis whitespace-nowrap">
-          {match.team1.number ? <span className="text-green mr-1.5">{match.team1.number}</span> : null}
+          {match.team1.number ? (
+            <span className="text-green mr-1.5">{match.team1.number}</span>
+          ) : null}
           {match.team1.names.join(" & ")}
         </span>
         <span className="block w-full max-w-full overflow-hidden text-sm leading-snug font-semibold text-ellipsis whitespace-nowrap">
           <span className="text-slate mr-1.5 text-xs uppercase">vs</span>
-          {match.team2.number ? <span className="text-green mr-1.5">{match.team2.number}</span> : null}
+          {match.team2.number ? (
+            <span className="text-green mr-1.5">{match.team2.number}</span>
+          ) : null}
           {match.team2.names.join(" & ")}
         </span>
       </div>
@@ -484,17 +567,49 @@ function TeamsLine({ match, size }: { match: TournamentDisplayMatch; size: "lg" 
   // relativity, so no risk of the same overflow bug recurring. `w-full`
   // (not just max-w-full) on each span so text-overflow:ellipsis has an
   // unambiguous, definite width to truncate against as a hard backstop.
+  // Owner request (2026-12-02): "also want a live score." Shown only
+  // once the match is under way and has a score. The score sits in its
+  // own fixed-width column at the right of each team's line, so the name
+  // keeps a definite width to truncate against (same hard backstop as
+  // before) and the two scores line up under each other.
+  const showScore = match.status === "IN_PROGRESS" && match.scores.length > 0;
+  const teams = [match.team1, match.team2] as const;
   return (
     <div className="flex w-full flex-col items-center gap-1.5">
-      <span className="block w-full max-w-full overflow-hidden text-[39px] leading-tight font-bold text-ellipsis whitespace-nowrap">
-        {match.team1.number ? <span className="text-green mr-2">{match.team1.number}</span> : null}
-        {match.team1.names.join(" & ")}
-      </span>
-      <span className="block w-full max-w-full overflow-hidden text-[39px] leading-tight font-bold text-ellipsis whitespace-nowrap">
-        <span className="text-slate mr-2 text-xs font-normal uppercase">vs</span>
-        {match.team2.number ? <span className="text-green mr-2">{match.team2.number}</span> : null}
-        {match.team2.names.join(" & ")}
-      </span>
+      {teams.map((team, index) => (
+        <div key={index} className="flex w-full items-center gap-4">
+          <span className="block min-w-0 flex-1 overflow-hidden text-[39px] leading-tight font-bold text-ellipsis whitespace-nowrap">
+            {index === 1 ? (
+              <span className="text-slate mr-2 text-xs font-normal uppercase">vs</span>
+            ) : null}
+            {team.number ? <span className="text-green mr-2">{team.number}</span> : null}
+            {team.names.join(" & ")}
+          </span>
+          {showScore ? (
+            <span className="font-jetbrains flex shrink-0 items-baseline gap-3 leading-tight tabular-nums">
+              <span
+                className={cn(
+                  // Fixed width for two dots, so the scores don't shift
+                  // sideways when the serve passes to the second server.
+                  "w-[44px] text-right text-[20px] whitespace-nowrap",
+                  match.servingTeam === index ? "text-green" : "text-transparent",
+                )}
+                aria-hidden="true"
+              >
+                {match.servingTeam === index ? (match.servingDots ?? "●") : "●"}
+              </span>
+              {match.scores.slice(0, -1).map((game, gameIndex) => (
+                <span key={gameIndex} className="text-slate text-[24px] font-semibold">
+                  {game[index]}
+                </span>
+              ))}
+              <span className="text-bone w-[52px] text-right text-[39px] font-extrabold">
+                {match.scores[match.scores.length - 1][index]}
+              </span>
+            </span>
+          ) : null}
+        </div>
+      ))}
     </div>
   );
 }
@@ -514,7 +629,13 @@ function TeamsLine({ match, size }: { match: TournamentDisplayMatch; size: "lg" 
 // boxes will be only at the bottom, not after the court [each court]"
 // — the shared Next up/After that/Then row lives once, after all 3
 // rows (see NextUpRow below), not repeated per row.
-function CourtCard({ courtName, matches }: { courtName: string; matches: TournamentDisplayMatch[] }) {
+function CourtCard({
+  courtName,
+  matches,
+}: {
+  courtName: string;
+  matches: TournamentDisplayMatch[];
+}) {
   const [current] = matches;
   const badge = current ? queueBadge(current) : null;
 
@@ -525,7 +646,9 @@ function CourtCard({ courtName, matches }: { courtName: string; matches: Tournam
     // vertically centered now that it spans the taller box.
     <div className="border-green/60 bg-navy-800 flex min-h-0 flex-1 gap-6 rounded-2xl border-2 p-4">
       <div className="flex w-40 shrink-0 flex-col items-start justify-center gap-1.5">
-        <span className="font-jetbrains text-lg font-extrabold tracking-widest uppercase">{courtName}</span>
+        <span className="font-jetbrains text-lg font-extrabold tracking-widest uppercase">
+          {courtName}
+        </span>
         {badge ? (
           <span
             className={
@@ -536,6 +659,11 @@ function CourtCard({ courtName, matches }: { courtName: string; matches: Tournam
           >
             {badge.label}
           </span>
+        ) : null}
+        {/* The estimated start — only while the match is still waiting;
+            once it's being played the time is no longer news. */}
+        {current && current.status === "SCHEDULED" && matchTime(current) ? (
+          <span className="font-jetbrains text-slate text-sm font-bold">{matchTime(current)}</span>
         ) : null}
       </div>
 
@@ -554,7 +682,7 @@ function CourtCard({ courtName, matches }: { courtName: string; matches: Tournam
                 rather than just cramped. Halved back down (32px→16px,
                 mb-6→mb-3) to restore real headroom on the actual venue
                 screen, not just what fit on a development laptop. */}
-            <span className="mb-3 max-w-full overflow-hidden text-[16px] text-ellipsis whitespace-nowrap text-slate">
+            <span className="text-slate mb-3 max-w-full overflow-hidden text-[16px] text-ellipsis whitespace-nowrap">
               {current.categoryLabel}
             </span>
             <TeamsLine match={current} size="lg" />
@@ -585,8 +713,16 @@ function NextUpRow({ staged }: { staged: TournamentDisplayMatch[] }) {
       {NEXT_SLOT_LABELS.map((label, index) => {
         const match = staged[index] ?? null;
         return (
-          <div key={label} className="border-line bg-navy-800/60 flex flex-col gap-1 rounded-xl border p-4">
-            <span className="text-slate text-[10px] font-bold tracking-widest uppercase">{label}</span>
+          <div
+            key={label}
+            className="border-line bg-navy-800/60 flex flex-col gap-1 rounded-xl border p-4"
+          >
+            <span className="text-slate text-[10px] font-bold tracking-widest uppercase">
+              {label}
+              {match && matchTime(match) ? (
+                <span className="text-green"> · {matchTime(match)}</span>
+              ) : null}
+            </span>
             {match ? (
               <TeamsLine match={match} size="sm" />
             ) : (
@@ -598,4 +734,3 @@ function NextUpRow({ staged }: { staged: TournamentDisplayMatch[] }) {
     </div>
   );
 }
-

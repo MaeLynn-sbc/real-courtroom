@@ -21,8 +21,14 @@ export const dynamic = "force-dynamic";
 // before the brackets are ready.
 const SLUG = "illcity";
 
+// The public URL doesn't have to be exactly "illcity": the dashboard
+// suggests one from the tournament's name ("illcity-tournament"), and an
+// address that silently shows "check back soon" because of that suffix
+// is a trap. Exact match first, then the newest tournament whose URL
+// starts with "illcity".
 async function loadTournament() {
-  const tournament = await tournamentService.getTournamentBySlugOrId(SLUG);
+  const slug = (await tournamentService.findSlugStartingWith(SLUG)) ?? SLUG;
+  const tournament = await tournamentService.getTournamentBySlugOrId(slug);
   if (!tournament || tournament.deletedAt || tournament.status === "DRAFT") {
     return null;
   }

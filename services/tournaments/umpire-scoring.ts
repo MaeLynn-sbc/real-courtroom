@@ -35,6 +35,12 @@ export interface UmpireConfig {
   /** 1, 3 or 5 games. */
   bestOf: number;
   timeoutsPerGame: number;
+  /**
+   * How long one timeout lasts, from the tournament's settings. Optional:
+   * a match started before the setting existed has none and gets the
+   * standard minute (see timeoutDurationMs).
+   */
+  timeoutSeconds?: number;
   /** False for singles — no server number, no partner positions. */
   doubles: boolean;
 }
@@ -97,6 +103,11 @@ export interface LiveState {
   /** True once the ends were switched during the current game. */
   endsSwitchedThisGame: boolean;
   matchWinner: TeamIndex | null;
+}
+
+/** The length of one timeout for this match, in milliseconds. */
+export function timeoutDurationMs(config: Pick<UmpireConfig, "timeoutSeconds">): number {
+  return config.timeoutSeconds ? config.timeoutSeconds * 1000 : TIMEOUT_DURATION_MS;
 }
 
 export function defaultTimeoutsPerGame(pointsToWin: number): number {
@@ -262,7 +273,7 @@ export function applyEvent(config: UmpireConfig, state: LiveState, event: Umpire
       return {
         ...state,
         timeoutsUsed,
-        activeTimeout: { team: event.team, endsAt: event.at + TIMEOUT_DURATION_MS },
+        activeTimeout: { team: event.team, endsAt: event.at + timeoutDurationMs(config) },
       };
     }
 
@@ -289,6 +300,15 @@ export function replay(config: UmpireConfig, events: UmpireEvent[]): LiveState {
     state = applyEvent(config, state, event);
   }
   return state;
+}
+
+/**
+ * The serving marker every screen shows beside the serving team: one dot
+ * for the first server, two for the second (owner request, 2026-12-02:
+ * "2 dots if 2nd server"). Singles has no second server — always one.
+ */
+export function serverDots(doubles: boolean, serverNumber: 1 | 2): string {
+  return doubles && serverNumber === 2 ? "●●" : "●";
 }
 
 /** The score as the referee calls it: "4-2-1" (doubles) or "4-2" (singles), server's score first. */

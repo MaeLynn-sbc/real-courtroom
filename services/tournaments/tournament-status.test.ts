@@ -21,7 +21,7 @@ describe("canTransitionTournamentStatus", () => {
   });
 
   it("rejects skipping states", () => {
-    expect(canTransitionTournamentStatus("DRAFT", "IN_PROGRESS")).toBe(false);
+    expect(canTransitionTournamentStatus("REGISTRATION_OPEN", "IN_PROGRESS")).toBe(false);
     expect(canTransitionTournamentStatus("DRAFT", "COMPLETED")).toBe(false);
   });
 

@@ -2559,6 +2559,11 @@ model Tournament {
   // changing it signs every umpire out (lib/umpire-session.ts binds the
   // cookie to the code).
   umpireCode            String?
+  // Owner request (2026-12-02): per-tournament match settings — game
+  // points per stage, minutes per match, timeout length. Read ONLY
+  // through services/tournaments/match-settings.ts (parseMatchSettings),
+  // which supplies the default for anything missing; null = all defaults.
+  matchSettings         Json?
   createdAt             DateTime         @default(now())
   updatedAt             DateTime         @updatedAt
   deletedAt             DateTime?

@@ -9,6 +9,7 @@ import {
   replay,
   rightCourtPlayer,
   scoreCall,
+  serverDots,
   type TeamIndex,
   type UmpireConfig,
   type UmpireEvent,
@@ -259,5 +260,17 @@ describe("readLiveState", () => {
       lastOpId: "x",
     });
     expect(read?.state.score).toEqual([1, 0]);
+  });
+});
+
+describe("serverDots", () => {
+  it("shows one dot for the first server and two for the second", () => {
+    expect(serverDots(true, 1)).toBe("●");
+    expect(serverDots(true, 2)).toBe("●●");
+  });
+
+  it("is always one dot in singles", () => {
+    expect(serverDots(false, 1)).toBe("●");
+    expect(serverDots(false, 2)).toBe("●");
   });
 });

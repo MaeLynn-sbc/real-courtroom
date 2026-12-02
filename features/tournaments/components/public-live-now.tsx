@@ -1,6 +1,12 @@
 import type { MatchWithTeams } from "@/features/tournaments/components/match-card";
 import { STAGE_LABELS } from "@/lib/match-stage";
-import { readLiveState, scoreCall } from "@/services/tournaments/umpire-scoring";
+import { formatTimeoutLength } from "@/services/tournaments/match-settings";
+import {
+  readLiveState,
+  scoreCall,
+  serverDots,
+  timeoutDurationMs,
+} from "@/services/tournaments/umpire-scoring";
 
 function playerNames(team: MatchWithTeams["team1"] | MatchWithTeams["team2"]): string[] {
   if (!team) {
@@ -84,10 +90,13 @@ export function PublicLiveNow({
                   return (
                     <div key={index} className="flex items-center gap-3">
                       <span
-                        className={`w-3 text-center ${isServing ? "text-green" : "text-transparent"}`}
+                        className={`w-7 text-center whitespace-nowrap ${isServing ? "text-green" : "text-transparent"}`}
                         aria-hidden="true"
                       >
-                        ●
+                        {/* One dot = first server, two = second server. */}
+                        {isServing && live
+                          ? serverDots(live.record.config.doubles, state.serverNumber)
+                          : "●"}
                       </span>
                       <div className="min-w-0 flex-1">
                         {playerNames(team).map((name, playerIndex) => (
@@ -125,11 +134,19 @@ export function PublicLiveNow({
                 {state && live ? (
                   <p className="font-jetbrains text-slate text-[11px] tracking-[0.1em] uppercase">
                     {state.activeTimeout && state.activeTimeout.endsAt > Date.now() ? (
-                      <span className="text-coral font-bold">Timeout · 1 minute</span>
+                      <span className="text-coral font-bold">
+                        Timeout ·{" "}
+                        {formatTimeoutLength(timeoutDurationMs(live.record.config) / 1000)}
+                      </span>
                     ) : playing ? (
                       <>
-                        <span className="text-green">●</span> serving · score called{" "}
-                        {scoreCall(live.record.config, state)}
+                        <span className="text-green">●</span> 1st server{" "}
+                        {live.record.config.doubles ? (
+                          <>
+                            <span className="text-green">●●</span> 2nd server{" "}
+                          </>
+                        ) : null}
+                        · score called {scoreCall(live.record.config, state)}
                       </>
                     ) : state.phase === "match_over" ? (
                       "Match point played — awaiting the umpire's confirmation"

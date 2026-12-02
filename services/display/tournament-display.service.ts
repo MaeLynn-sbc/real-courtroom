@@ -1,7 +1,10 @@
 import type { StagedGroupSlot } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { courtService } from "@/services/court/court.service";
+import { STAGE_LABELS } from "@/lib/match-stage";
 import { formatTeamPoolNumber } from "@/services/tournaments/bracket-generator";
+import { standingsService } from "@/services/tournaments/standings.service";
+import { readLiveState, serverDots } from "@/services/tournaments/umpire-scoring";
 
 // Owner request (2026-08-09): a TV display for tournaments (/tourtv),
 // same concept as the Open Play TV (services/display/display.service.ts)
@@ -44,6 +47,52 @@ export interface TournamentDisplayMatch {
   // real court — see Match.stagedSlot's own schema comment. Null for
   // every match on a real court or still fully unscheduled.
   stagedSlot: StagedGroupSlot | null;
+  // Owner request (2026-12-02): "i also want to include the time" and
+  // "also want a live score." Estimated start (ISO, null when the desk
+  // gave none); one [team1, team2] pair per game, the last being the game
+  // in progress; and which team is serving when an umpire is scoring the
+  // match point by point (null otherwise).
+  scheduledAt: string | null;
+  scores: [number, number][];
+  servingTeam: 0 | 1 | null;
+  // "●" for the first server, "●●" for the second (owner request,
+  // 2026-12-02: "2 dots if 2nd server"); null when nobody is serving.
+  servingDots: string | null;
+}
+
+// Owner request (2026-12-02): "we only have 1 tv and small 1 … i want
+// that it be alternate with the brackets and the points system." The one
+// screen takes turns between the courts and these boards — the standings
+// ("points system") and the matches of each category.
+export interface TournamentDisplayStandingRow {
+  team: string;
+  number: string | null;
+  played: number;
+  wins: number;
+  losses: number;
+  pointDifferential: number;
+}
+
+export interface TournamentDisplayBoardMatch {
+  id: string;
+  team1: string;
+  team2: string;
+  scores: [number, number][];
+  // 0 = team1 won, 1 = team2 won, null = not decided yet.
+  winner: 0 | 1 | null;
+  status: "SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "WALKOVER";
+  scheduledAt: string | null;
+  courtName: string | null;
+}
+
+export interface TournamentDisplayCategoryBoard {
+  id: string;
+  name: string;
+  // One entry per pool (label null = the category has no pools). Empty
+  // for a knockout category — its bracket IS its standing.
+  standings: { label: string | null; rows: TournamentDisplayStandingRow[] }[];
+  // "Pool A", "Round 1", "Semifinal" … in playing order.
+  groups: { label: string; playoff: boolean; matches: TournamentDisplayBoardMatch[] }[];
 }
 
 export interface TournamentDisplayCourt {
@@ -79,6 +128,11 @@ export interface TournamentDisplayData {
   // screen belongs to the exact same tournament.
   tournamentName: string | null;
   tournamentLogoUrl: string | null;
+  // Standings and matches per category, for the rotating boards. Empty
+  // whenever no single tournament could be resolved (same rule as the
+  // logo above) — one tournament's standings must never rotate in under
+  // another's name.
+  boards: TournamentDisplayCategoryBoard[];
 }
 
 // Owner request (2026-08-15): "i want u to maximize the space so u can
@@ -97,6 +151,23 @@ function shortDisplayName(fullName: string | null | undefined): string {
     return trimmed.split("@")[0] || "Guest";
   }
   return trimmed;
+}
+
+// Which team is serving, when an umpire is scoring the match rally by
+// rally from /umpire. Null for a match scored the old way (set scores
+// typed on the dashboard) or between games.
+function servingOf(liveState: unknown): {
+  servingTeam: 0 | 1 | null;
+  servingDots: string | null;
+} {
+  const live = readLiveState(liveState);
+  if (!live || live.state.phase !== "playing") {
+    return { servingTeam: null, servingDots: null };
+  }
+  return {
+    servingTeam: live.state.servingTeam,
+    servingDots: serverDots(live.record.config.doubles, live.state.serverNumber),
+  };
 }
 
 type MatchTeam = {
@@ -130,6 +201,7 @@ export class TournamentDisplayService {
       },
       include: {
         court: true,
+        scores: { orderBy: { setNumber: "asc" } },
         team1: {
           include: {
             player1: { include: { user: { select: { name: true, email: true } } } },
@@ -194,6 +266,9 @@ export class TournamentDisplayService {
       status: match.status === "IN_PROGRESS" ? "IN_PROGRESS" : "SCHEDULED",
       announcementRequestedAt: match.announcementRequestedAt?.toISOString() ?? null,
       stagedSlot: match.stagedSlot,
+      scheduledAt: match.scheduledAt?.toISOString() ?? null,
+      scores: match.scores.map((score) => [score.team1Score, score.team2Score]),
+      ...servingOf(match.liveState),
     });
 
     // Grouped by court, not one flat list — "queue in every court the
@@ -295,7 +370,114 @@ export class TournamentDisplayService {
       staged,
       tournamentName: soleTournament?.name ?? null,
       tournamentLogoUrl: soleTournament?.logoUrl ?? null,
+      boards: soleTournament ? await this.getBoards(soleTournament.id) : [],
     };
+  }
+
+  private async getBoards(tournamentId: string): Promise<TournamentDisplayCategoryBoard[]> {
+    const categories = await prisma.tournamentCategory.findMany({
+      where: { tournamentId, deletedAt: null },
+      orderBy: { createdAt: "asc" },
+      include: {
+        registrations: {
+          select: {
+            teamId: true,
+            poolLabel: true,
+            poolPosition: true,
+            team: {
+              include: {
+                player1: { include: { user: { select: { name: true, email: true } } } },
+                player2: { include: { user: { select: { name: true, email: true } } } },
+              },
+            },
+          },
+        },
+        matches: {
+          where: { team2Id: { not: null }, status: { not: "CANCELLED" } },
+          include: { court: { select: { name: true } }, scores: { orderBy: { setNumber: "asc" } } },
+          orderBy: [{ round: "asc" }, { bracketPosition: "asc" }, { createdAt: "asc" }],
+        },
+      },
+    });
+
+    const boards: TournamentDisplayCategoryBoard[] = [];
+    for (const category of categories) {
+      // Same "bracketing is done" gate as the public page: a category
+      // with no matches yet has nothing to put on a board.
+      if (category.matches.length === 0) {
+        continue;
+      }
+      const teamNames = new Map<string, string>();
+      const teamNumbers = new Map<string, string | null>();
+      for (const registration of category.registrations) {
+        teamNames.set(registration.teamId, toDisplayTeam(registration.team, null).names.join(" / "));
+        teamNumbers.set(
+          registration.teamId,
+          formatTeamPoolNumber(registration.poolLabel, registration.poolPosition),
+        );
+      }
+      const nameOf = (teamId: string | null) => (teamId && teamNames.get(teamId)) || "TBD";
+
+      const standings: TournamentDisplayCategoryBoard["standings"] = [];
+      const result = await standingsService.getStandings(category.id);
+      if (result.format === "ROUND_ROBIN") {
+        for (const row of result.rows) {
+          let pool = standings.find((entry) => entry.label === row.poolLabel);
+          if (!pool) {
+            pool = { label: row.poolLabel, rows: [] };
+            standings.push(pool);
+          }
+          pool.rows.push({
+            team: nameOf(row.teamId),
+            number: teamNumbers.get(row.teamId) ?? null,
+            played: row.played,
+            wins: row.wins,
+            losses: row.losses,
+            pointDifferential: row.pointDifferential,
+          });
+        }
+      }
+
+      const isRoundRobin = category.format === "ROUND_ROBIN";
+      const groups: TournamentDisplayCategoryBoard["groups"] = [];
+      for (const match of category.matches) {
+        const playoff = match.stage !== null;
+        const label = match.stage
+          ? (STAGE_LABELS[match.stage] ?? match.stage)
+          : isRoundRobin
+            ? match.poolLabel
+              ? `Pool ${match.poolLabel}`
+              : "Matches"
+            : `Round ${match.round ?? 1}`;
+        let group = groups.find((entry) => entry.label === label);
+        if (!group) {
+          group = { label, playoff, matches: [] };
+          groups.push(group);
+        }
+        group.matches.push({
+          id: match.id,
+          team1: nameOf(match.team1Id),
+          team2: nameOf(match.team2Id),
+          scores: match.scores.map((score) => [score.team1Score, score.team2Score]),
+          winner:
+            match.winnerTeamId === null ? null : match.winnerTeamId === match.team1Id ? 0 : 1,
+          status: match.status as TournamentDisplayBoardMatch["status"],
+          scheduledAt: match.scheduledAt?.toISOString() ?? null,
+          courtName: match.court?.name ?? null,
+        });
+      }
+      // Pools and rounds first, then the playoff stages in bracket order
+      // (quarters, semis, bronze, final) however they were created.
+      const stageRank = (label: string) => Object.values(STAGE_LABELS).indexOf(label);
+      groups.sort(
+        (a, b) =>
+          Number(a.playoff) - Number(b.playoff) ||
+          (a.playoff ? stageRank(a.label) - stageRank(b.label) : a.label.localeCompare(b.label, undefined, { numeric: true })),
+      );
+
+      boards.push({ id: category.id, name: category.name, standings, groups });
+    }
+    return boards;
   }
 }
 

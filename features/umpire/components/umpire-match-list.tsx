@@ -10,6 +10,13 @@ import type { UmpireMatchView } from "@/services/tournaments/umpire.service";
 
 const REFRESH_MS = 10_000;
 
+// Venue time, whatever the umpire's phone is set to.
+const timeFormatter = new Intl.DateTimeFormat("en-PH", {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "Asia/Manila",
+});
+
 function MatchRow({ match }: { match: UmpireMatchView }) {
   const isLive = match.status === "IN_PROGRESS";
   const isDone = match.status === "COMPLETED" || match.status === "WALKOVER";
@@ -31,7 +38,12 @@ function MatchRow({ match }: { match: UmpireMatchView }) {
               ? "Walkover"
               : isDone
                 ? "Final"
-                : (match.courtName ?? "No court yet")}
+                : [
+                    match.scheduledAt ? timeFormatter.format(new Date(match.scheduledAt)) : null,
+                    match.courtName ?? (match.scheduledAt ? null : "No court yet"),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
         </span>
       </div>
       {match.teams.map((team, index) => {
@@ -114,7 +126,17 @@ export function UmpireMatchList({
     (match) => match.teams[1] !== null && (category === "all" || match.categoryId === category),
   );
   const live = playable.filter((match) => match.status === "IN_PROGRESS");
-  const scheduled = playable.filter((match) => match.status === "SCHEDULED");
+  // Earliest estimated start first; matches the desk gave no time keep
+  // their bracket order, after the timed ones.
+  const scheduled = playable
+    .filter((match) => match.status === "SCHEDULED")
+    .map((match, index) => ({ match, index }))
+    .sort(
+      (a, b) =>
+        (a.match.scheduledAt ? Date.parse(a.match.scheduledAt) : Infinity) -
+          (b.match.scheduledAt ? Date.parse(b.match.scheduledAt) : Infinity) || a.index - b.index,
+    )
+    .map(({ match }) => match);
   // Matches the desk has already put on a court come first — those are
   // the ones an umpire is about to be sent to.
   const onCourt = scheduled.filter((match) => match.courtName !== null);
