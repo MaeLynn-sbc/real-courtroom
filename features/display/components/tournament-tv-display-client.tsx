@@ -625,10 +625,21 @@ function TeamsLine({ match, size }: { match: TournamentDisplayMatch; size: "lg" 
   const showScore = match.status === "IN_PROGRESS" && match.scores.length > 0;
   const teams = [match.team1, match.team2] as const;
   return (
-    <div className="flex w-full flex-col items-center gap-1.5">
+    // Owner report (2026-12-02): "score is so far away from the names" —
+    // the score used to sit at the far right edge of the box. Now the
+    // names and scores are one centred block: a names column only as
+    // wide as the longer name, the score column right beside it. The
+    // names column may still shrink (minmax(0,auto)) so the ellipsis
+    // backstop keeps working for a pair too long for the box.
+    <div
+      className={cn(
+        "grid w-full items-center justify-center gap-x-6 gap-y-1.5",
+        showScore ? "grid-cols-[minmax(0,auto)_auto]" : "grid-cols-[minmax(0,auto)]",
+      )}
+    >
       {teams.map((team, index) => (
-        <div key={index} className="flex w-full items-center gap-4">
-          <span className="block min-w-0 flex-1 overflow-hidden text-[39px] leading-tight font-bold text-ellipsis whitespace-nowrap">
+        <div key={index} className="contents">
+          <span className="block min-w-0 overflow-hidden text-[39px] leading-tight font-bold text-ellipsis whitespace-nowrap">
             {index === 1 ? (
               <span className="text-slate mr-2 text-xs font-normal uppercase">vs</span>
             ) : null}
@@ -636,25 +647,30 @@ function TeamsLine({ match, size }: { match: TournamentDisplayMatch; size: "lg" 
             {team.names.join(" & ")}
           </span>
           {showScore ? (
-            <span className="font-jetbrains flex shrink-0 items-baseline gap-3 leading-tight tabular-nums">
+            // Owner request (2026-12-02): "maybe different font and color
+            // so it will be recognized" — the current game's score is a
+            // light scoreboard tile in the heading font, right beside the
+            // names. Finished games (best of 3) sit before it in grey;
+            // the serving dots come after, so the tile never shifts.
+            <span className="flex shrink-0 items-center gap-3 leading-none tabular-nums">
+              {match.scores.slice(0, -1).map((game, gameIndex) => (
+                <span key={gameIndex} className="font-display text-slate text-[26px] font-bold">
+                  {game[index]}
+                </span>
+              ))}
+              <span className="bg-bone text-navy-900 font-display min-w-[60px] rounded-lg px-2 py-0.5 text-center text-[40px] font-extrabold">
+                {match.scores[match.scores.length - 1][index]}
+              </span>
               <span
                 className={cn(
-                  // Fixed width for two dots, so the scores don't shift
-                  // sideways when the serve passes to the second server.
-                  "w-[44px] text-right text-[20px] whitespace-nowrap",
+                  // Fixed width for two dots, so nothing moves when the
+                  // serve passes to the second server.
+                  "w-[44px] text-left text-[20px] whitespace-nowrap",
                   match.servingTeam === index ? "text-green" : "text-transparent",
                 )}
                 aria-hidden="true"
               >
                 {match.servingTeam === index ? (match.servingDots ?? "●") : "●"}
-              </span>
-              {match.scores.slice(0, -1).map((game, gameIndex) => (
-                <span key={gameIndex} className="text-slate text-[24px] font-semibold">
-                  {game[index]}
-                </span>
-              ))}
-              <span className="text-bone w-[52px] text-right text-[39px] font-extrabold">
-                {match.scores[match.scores.length - 1][index]}
               </span>
             </span>
           ) : null}
