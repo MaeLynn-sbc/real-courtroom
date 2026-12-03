@@ -12,6 +12,7 @@ import {
   umpireGetMatchAction,
   umpireStartScoringAction,
 } from "@/actions/umpire.actions";
+import { CoinToss } from "@/features/umpire/components/coin-toss";
 import { formatTimeoutLength } from "@/services/tournaments/match-settings";
 import { matchRoundLabel, teamName } from "@/features/umpire/lib/match-label";
 import type {
@@ -123,72 +124,6 @@ function Choice<T extends string | number>({
           </button>
         ))}
       </div>
-    </div>
-  );
-}
-
-// Owner request (2026-12-02): "add option for toss coin in the app" —
-// "it's usually serve or court … then the umpire will just assign the
-// team who will serve." So the toss only names the winner. The winner
-// tells the umpire whether they take the serve or the court, the other
-// team takes what's left, and the umpire sets "Serves first" and the
-// sides with the ordinary buttons below. Optional: an umpire who tossed
-// a real coin skips it. The toss itself isn't stored.
-function CoinToss({ teams }: { teams: [string, string] }) {
-  const [flipping, setFlipping] = useState(false);
-  const [winner, setWinner] = useState<TeamIndex | null>(null);
-  const timerRef = useRef<number | null>(null);
-
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
-    },
-    [],
-  );
-
-  function toss() {
-    // crypto, not Math.random — a toss nobody can argue was "due".
-    const values = new Uint32Array(1);
-    window.crypto.getRandomValues(values);
-    const result: TeamIndex = values[0] % 2 === 0 ? 0 : 1;
-    setFlipping(true);
-    setWinner(null);
-    timerRef.current = window.setTimeout(() => {
-      setFlipping(false);
-      setWinner(result);
-    }, 1200);
-  }
-
-  return (
-    <div className="border-line bg-navy-800 flex flex-col gap-2 rounded-xl border p-4">
-      <div className="flex items-center justify-between gap-3">
-        <span className="font-jetbrains text-slate text-[11px] font-bold tracking-[0.18em] uppercase">
-          Coin toss
-        </span>
-        <button type="button" className={SECONDARY} onClick={toss} disabled={flipping}>
-          {flipping ? "Tossing…" : winner === null ? "Toss coin" : "Toss again"}
-        </button>
-      </div>
-
-      <p className="text-bone min-h-7 text-lg font-bold" role="status" aria-live="polite">
-        {flipping ? (
-          <span className="text-slate inline-block animate-pulse">Coin in the air…</span>
-        ) : winner !== null ? (
-          <>
-            <span className="text-green">{teams[winner]}</span> won the toss
-          </>
-        ) : (
-          <span className="text-slate text-sm font-normal">Optional.</span>
-        )}
-      </p>
-      {winner !== null && !flipping ? (
-        <p className="text-slate text-sm">
-          They choose <strong className="text-bone">serve or court</strong>; the other team gets the
-          other. Then set who serves first and the sides below.
-        </p>
-      ) : null}
     </div>
   );
 }
