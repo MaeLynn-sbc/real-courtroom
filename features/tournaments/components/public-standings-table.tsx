@@ -41,7 +41,7 @@ export function PublicStandingsTable({ standings, teamNames, teamPoolNumbers }: 
       <div className="flex flex-col gap-6">
         {pools.map(([poolLabel, poolRows]) => (
           <div key={poolLabel ?? "none"} className="overflow-x-auto">
-            {isPooled ? <h3 className="text-bone mb-2 text-sm font-semibold">Pool {poolLabel ?? "—"}</h3> : null}
+            {isPooled ? <h3 className="text-bone mb-2 text-sm font-semibold">Bracket {poolLabel ?? "—"}</h3> : null}
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-line text-slate border-b text-left text-xs uppercase">

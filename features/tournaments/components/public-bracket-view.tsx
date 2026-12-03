@@ -126,7 +126,7 @@ export function PublicBracketView({
       {pools.map(([poolLabel, poolMatches]) => (
         <div key={poolLabel ?? "none"} className="flex flex-col gap-2">
           <h3 className="font-jetbrains text-bone text-xs font-bold tracking-[0.18em] uppercase">
-            Pool {poolLabel ?? "—"}
+            Bracket {poolLabel ?? "—"}
           </h3>
           <RoundGroups matches={poolMatches} teamPoolNumbers={teamPoolNumbers} />
         </div>

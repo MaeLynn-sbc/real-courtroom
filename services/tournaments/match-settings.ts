@@ -17,7 +17,7 @@ export const SETTINGS_STAGES = ["pool", "quarterfinal", "semifinal", "bronze", "
 export type SettingsStage = (typeof SETTINGS_STAGES)[number];
 
 export const SETTINGS_STAGE_LABELS: Record<SettingsStage, string> = {
-  pool: "Pool / elimination games",
+  pool: "Bracket / elimination games",
   quarterfinal: "Quarterfinals",
   semifinal: "Semifinals",
   bronze: "Bronze match",

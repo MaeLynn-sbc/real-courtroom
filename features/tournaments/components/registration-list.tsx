@@ -149,7 +149,7 @@ export function RegistrationList({
         <TableHeader>
           <TableRow>
             <TableHead>Team</TableHead>
-            <TableHead>Pool #</TableHead>
+            <TableHead>Bracket #</TableHead>
             <TableHead>Status</TableHead>
             <TableHead>Receipt</TableHead>
             <TableHead>Actions</TableHead>

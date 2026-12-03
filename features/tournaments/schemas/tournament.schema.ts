@@ -215,7 +215,7 @@ export type CreateManualMatchInput = z.infer<typeof createManualMatchSchema>;
 // computes poolCount = ceil(confirmedCount / teamsPerPool) before
 // calling this action), not a second server-side shape.
 export const createPoolsSchema = z.object({
-  poolCount: z.coerce.number().int().min(1, "Enter at least 1 pool."),
+  poolCount: z.coerce.number().int().min(1, "Enter at least 1 bracket."),
 });
 
 export type CreatePoolsInput = z.infer<typeof createPoolsSchema>;
@@ -249,7 +249,7 @@ export const correctTeamPoolAssignmentSchema = z
     poolPosition: z.number().int().positive().nullable(),
   })
   .refine((data) => (data.poolLabel === null) === (data.poolPosition === null), {
-    message: "A pool and a position must be set together, or both cleared.",
+    message: "A bracket and a position must be set together, or both cleared.",
   });
 
 export type CorrectTeamPoolAssignmentInput = z.infer<typeof correctTeamPoolAssignmentSchema>;

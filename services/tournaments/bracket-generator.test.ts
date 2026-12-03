@@ -107,11 +107,11 @@ describe("dividePoolsEvenly", () => {
   });
 
   it("refuses more pools than teams", () => {
-    expect(() => dividePoolsEvenly(["A", "B"], 3)).toThrow("Cannot create more pools");
+    expect(() => dividePoolsEvenly(["A", "B"], 3)).toThrow("Cannot create more brackets");
   });
 
   it("refuses fewer than 1 pool", () => {
-    expect(() => dividePoolsEvenly(["A", "B"], 0)).toThrow("at least 1 pool");
+    expect(() => dividePoolsEvenly(["A", "B"], 0)).toThrow("at least 1 bracket");
   });
 });
 

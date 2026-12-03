@@ -114,7 +114,7 @@ export function ScoresheetView({
         <div className="flex flex-col gap-6">
           {pools.map(([poolLabel, poolMatches]) => (
             <div key={poolLabel ?? "none"} className="flex flex-col gap-2">
-              {poolLabel ? <h2 className="text-lg font-medium">Pool {poolLabel}</h2> : null}
+              {poolLabel ? <h2 className="text-lg font-medium">Bracket {poolLabel}</h2> : null}
               <table className="w-full border-collapse text-sm">
                 <thead>
                   <tr className="border-b">

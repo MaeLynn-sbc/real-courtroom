@@ -6,15 +6,15 @@ interface LabelSource {
   poolLabel: string | null;
 }
 
-/** "Semifinal", "Pool A · Round 2", "Round 3" — where a match sits in its category. */
+/** "Semifinal", "Bracket A · Round 2", "Round 3" — where a match sits in its category. */
 export function matchRoundLabel(match: LabelSource): string {
   if (match.stage) {
     return STAGE_LABELS[match.stage] ?? match.stage;
   }
   if (match.poolLabel) {
     return match.round
-      ? `Pool ${match.poolLabel} · Round ${match.round}`
-      : `Pool ${match.poolLabel}`;
+      ? `Bracket ${match.poolLabel} · Round ${match.round}`
+      : `Bracket ${match.poolLabel}`;
   }
   return match.round ? `Round ${match.round}` : "Match";
 }

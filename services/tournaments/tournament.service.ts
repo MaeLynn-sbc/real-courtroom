@@ -850,7 +850,7 @@ export class TournamentService {
       where: { tournamentCategoryId: categoryId },
     });
     if (existingMatchCount > 0) {
-      throw new Error("Matchups have already been generated for this category — reset them first to redraw pools.");
+      throw new Error("Matchups have already been generated for this category — reset them first to redraw brackets.");
     }
 
     const registrations = await prisma.tournamentRegistration.findMany({
@@ -858,7 +858,7 @@ export class TournamentService {
       select: { teamId: true },
     });
     if (registrations.length < 2) {
-      throw new Error("At least 2 confirmed teams are required to create pools.");
+      throw new Error("At least 2 confirmed teams are required to create brackets.");
     }
 
     const teamIds = registrations.map((registration) => registration.teamId);
@@ -913,7 +913,7 @@ export class TournamentService {
       where: { tournamentCategoryId: categoryId },
     });
     if (existingMatchCount > 0) {
-      throw new Error("Matchups have already been generated for this category — reset them first to change pools.");
+      throw new Error("Matchups have already been generated for this category — reset them first to change brackets.");
     }
 
     const registration = await prisma.tournamentRegistration.findFirst({
@@ -977,7 +977,7 @@ export class TournamentService {
     actorUserId: string,
   ): Promise<void> {
     if ((poolLabel === null) !== (poolPosition === null)) {
-      throw new Error("A pool and a position must be set together, or both cleared.");
+      throw new Error("A bracket and a position must be set together, or both cleared.");
     }
     if (poolPosition !== null && (!Number.isInteger(poolPosition) || poolPosition < 1)) {
       throw new Error("Position must be a positive whole number.");
@@ -1033,7 +1033,7 @@ export class TournamentService {
       const pooledCount = registrations.filter((r) => r.poolLabel !== null).length;
       if (pooledCount > 0 && pooledCount < registrations.length) {
         throw new Error(
-          "Every confirmed team must be assigned to a pool before generating matchups — re-run Create pools so the new team is included.",
+          "Every confirmed team must be assigned to a bracket before generating matchups — re-run Create brackets so the new team is included.",
         );
       }
 

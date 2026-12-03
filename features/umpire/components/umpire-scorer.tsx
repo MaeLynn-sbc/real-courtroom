@@ -468,10 +468,19 @@ function TeamPanel({
   const rightPlayer = rightCourtPlayer(state, team);
   const timeoutsLeft = config.timeoutsPerGame - state.timeoutsUsed[team];
   const outcome = rallyOutcome(config, state, team);
+  // Doubles: the partners side by side as they stand on court — the
+  // left-court player on the left, the right-court player on the right.
+  const playerOrder =
+    config.doubles && players.length > 1 ? [rightPlayer === 0 ? 1 : 0, rightPlayer] : [0];
 
+  // Owner request (2026-12-03): "make it horizontal and make the names
+  // bigger. just like other scoring pickleball app." Each team is one
+  // band: the two partners side by side with big names, then the score
+  // beside the WON RALLY button. Phone upright → the two bands stack;
+  // phone turned sideways → they sit left and right, as on the court.
   return (
     <div
-      className={`flex min-w-0 flex-1 flex-col gap-3 rounded-2xl border-2 p-3 ${
+      className={`flex min-w-0 flex-1 flex-col gap-2 rounded-2xl border-2 p-3 ${
         isServing ? "border-green bg-navy-800" : "border-line bg-navy-800/60"
       }`}
     >
@@ -486,81 +495,113 @@ function TeamPanel({
               ? `Serving · Server ${state.serverNumber}`
               : "Serving"
             : "Receiving"}
+          <span className="text-slate"> · Games {state.gamesWon[team]}</span>
         </span>
-        <span className="font-jetbrains text-slate text-[11px] tracking-[0.1em] uppercase">
-          Games {state.gamesWon[team]}
-        </span>
+        <button
+          type="button"
+          disabled={disabled || timeoutsLeft <= 0}
+          onClick={onTimeout}
+          className="border-line text-bone min-h-10 shrink-0 rounded-lg border px-3 text-sm font-semibold disabled:opacity-40"
+        >
+          Timeout · {Math.max(0, timeoutsLeft)} left
+        </button>
       </div>
 
-      <ul className="flex flex-col gap-1">
-        {players.map((name, index) => {
+      <ul className={`grid gap-2 ${playerOrder.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+        {playerOrder.map((index) => {
+          const name = players[index] ?? "";
           const isServer = isServing && state.serverPlayer === index;
           const isStartingServer = config.doubles && state.firstServers[team] === index;
           return (
             <li
               key={index}
-              className={`flex flex-wrap items-center gap-x-2 rounded-lg px-2 py-1.5 text-base leading-tight ${
-                isServer ? "bg-green text-navy-900 font-bold" : "text-bone"
+              className={`flex min-w-0 flex-col gap-1 rounded-xl px-3 py-2 ${
+                isServer ? "bg-green text-navy-900" : "bg-navy-700/50 text-bone"
               }`}
             >
-              {/* Full width, wrapping — a name cut to "Juan D…" is no use
+              {/* Wrapping, never cut — a name cut to "Juan D…" is no use
                   to an umpire telling two partners apart. */}
-              <span className="w-full break-words">{name}</span>
-              {isStartingServer ? (
-                <span
-                  title="Starting server"
-                  className={`rounded px-1.5 text-[10px] font-bold tracking-wider uppercase ${
-                    isServer ? "bg-navy-900 text-green" : "bg-navy-700 text-slate"
-                  }`}
-                >
-                  1st
-                </span>
-              ) : null}
-              {config.doubles ? (
-                <span className={`font-jetbrains text-[11px] ${isServer ? "" : "text-slate"}`}>
-                  {rightPlayer === index ? "Right" : "Left"}
-                </span>
-              ) : null}
-              {/* One dot = first server, two dots = second server
-                  (owner request, 2026-12-02). Singles has no second
-                  server, so it is always one. */}
-              {isServer ? (
-                <span aria-label={`serving, server ${state.serverNumber}`}>
-                  {serverDots(config.doubles, state.serverNumber)}
-                </span>
-              ) : null}
+              <span className="text-[22px] leading-tight font-bold break-words landscape:text-lg">
+                {name}
+              </span>
+              <span className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1">
+                {config.doubles ? (
+                  <span className={`font-jetbrains text-xs ${isServer ? "" : "text-slate"}`}>
+                    {rightPlayer === index ? "Right" : "Left"}
+                  </span>
+                ) : null}
+                {isStartingServer ? (
+                  <span
+                    title="Starting server"
+                    className={`rounded px-1.5 text-[10px] font-bold tracking-wider uppercase ${
+                      isServer ? "bg-navy-900 text-green" : "bg-navy-700 text-slate"
+                    }`}
+                  >
+                    1st
+                  </span>
+                ) : null}
+                {/* One pickleball = first server, two = second server
+                    (owner request, 2026-12-03: "can the 2nd serve show
+                    the 2 pickleballs"). Singles has no second server, so
+                    it is always one. */}
+                {isServer ? (
+                  <span
+                    className="flex items-center gap-1"
+                    role="img"
+                    aria-label={`serving, server ${state.serverNumber}`}
+                  >
+                    {Array.from({
+                      length: serverDots(config.doubles, state.serverNumber).length,
+                    }).map((_, ball) => (
+                      <Pickleball key={ball} />
+                    ))}
+                  </span>
+                ) : null}
+              </span>
             </li>
           );
         })}
       </ul>
 
-      <p className="font-display text-bone text-center text-[min(22vw,120px)] leading-none font-extrabold tabular-nums">
-        {state.score[team]}
-      </p>
-
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onRally}
-        className={`flex min-h-24 flex-col items-center justify-center rounded-2xl text-xl font-extrabold uppercase active:scale-[0.98] disabled:opacity-50 ${
-          outcome === "POINT" ? "bg-green text-navy-900" : "bg-bone text-navy-900"
-        }`}
-      >
-        Won rally
-        <span className="text-sm font-semibold normal-case opacity-80">
-          {OUTCOME_LABEL[outcome]}
-        </span>
-      </button>
-
-      <button
-        type="button"
-        disabled={disabled || timeoutsLeft <= 0}
-        onClick={onTimeout}
-        className={SECONDARY}
-      >
-        Timeout · {Math.max(0, timeoutsLeft)} left
-      </button>
+      <div className="flex flex-1 items-stretch gap-3">
+        <p className="font-display text-bone w-[30%] shrink-0 self-center text-center text-[84px] leading-none font-extrabold tabular-nums landscape:text-[60px]">
+          {state.score[team]}
+        </p>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onRally}
+          className={`flex min-h-24 flex-1 flex-col items-center justify-center rounded-2xl text-2xl font-extrabold uppercase active:scale-[0.98] disabled:opacity-50 landscape:min-h-16 ${
+            outcome === "POINT" ? "bg-green text-navy-900" : "bg-bone text-navy-900"
+          }`}
+        >
+          Won rally
+          <span className="text-sm font-semibold normal-case opacity-80">
+            {OUTCOME_LABEL[outcome]}
+          </span>
+        </button>
+      </div>
     </div>
+  );
+}
+
+// A small pickleball: optic yellow with the holes of a real ball.
+function Pickleball() {
+  return (
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+      <circle cx="12" cy="12" r="11" fill="#f2f55c" stroke="#0d1424" strokeWidth="1.5" />
+      {[
+        [12, 12],
+        [12, 5.5],
+        [12, 18.5],
+        [5.8, 9],
+        [18.2, 9],
+        [5.8, 15.5],
+        [18.2, 15.5],
+      ].map(([cx, cy]) => (
+        <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="1.7" fill="#0d1424" opacity="0.75" />
+      ))}
+    </svg>
   );
 }
 
@@ -781,7 +822,7 @@ export function UmpireScorer({ initialView }: { initialView: UmpireMatchView }) 
   );
 
   const shell = (children: React.ReactNode) => (
-    <div className="mx-auto flex min-h-svh w-full max-w-3xl flex-col gap-4 px-3 py-4">
+    <div className="mx-auto flex min-h-svh w-full max-w-3xl flex-col gap-4 px-3 py-4 landscape:max-w-5xl landscape:gap-2 landscape:py-2">
       {header}
       {children}
     </div>
@@ -967,19 +1008,19 @@ export function UmpireScorer({ initialView }: { initialView: UmpireMatchView }) 
 
   return shell(
     <>
-      <div className="text-center">
+      <div className="text-center landscape:flex landscape:items-center landscape:justify-center landscape:gap-5">
         <p className="font-jetbrains text-slate text-[11px] font-bold tracking-[0.18em] uppercase">
           Game {state.gameNumber}
           {config.bestOf > 1 ? ` of ${config.bestOf}` : ""} · to {config.pointsToWin}
           {config.winBy === 2 ? ", win by 2" : ""}
         </p>
         <p
-          className="font-display text-bone text-6xl leading-none font-extrabold tabular-nums"
+          className="font-display text-bone text-6xl leading-none font-extrabold tabular-nums landscape:text-4xl"
           aria-live="polite"
         >
           {scoreCall(config, state)}
         </p>
-        <p className="text-slate mt-1 text-sm">
+        <p className="text-slate mt-1 text-sm landscape:mt-0">
           {serverName} serving from the{" "}
           {(
             config.doubles
@@ -1001,7 +1042,7 @@ export function UmpireScorer({ initialView }: { initialView: UmpireMatchView }) 
         </button>
       ) : null}
 
-      <div className="flex flex-1 items-stretch gap-2">
+      <div className="flex flex-1 flex-col items-stretch gap-2 landscape:flex-row">
         {order.map((team) => (
           <TeamPanel
             key={team}

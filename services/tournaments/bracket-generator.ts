@@ -117,10 +117,10 @@ const POOL_LABELS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 // every leftover into the last pool.
 export function dividePoolsEvenly(teamIds: string[], poolCount: number): PoolAssignment[] {
   if (poolCount < 1) {
-    throw new Error("There must be at least 1 pool.");
+    throw new Error("There must be at least 1 bracket.");
   }
   if (poolCount > teamIds.length) {
-    throw new Error("Cannot create more pools than there are teams.");
+    throw new Error("Cannot create more brackets than there are teams.");
   }
 
   const pools: string[][] = Array.from({ length: poolCount }, () => []);

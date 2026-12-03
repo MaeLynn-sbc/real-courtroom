@@ -541,7 +541,7 @@ export async function createPoolsAction(
 
   const parsed = createPoolsSchema.safeParse(input);
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Invalid pool count." };
+    return { error: parsed.error.issues[0]?.message ?? "Invalid bracket count." };
   }
 
   try {
@@ -567,7 +567,7 @@ export async function setTeamPoolAction(
 
   const parsed = setTeamPoolSchema.safeParse(input);
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Invalid pool." };
+    return { error: parsed.error.issues[0]?.message ?? "Invalid bracket." };
   }
 
   try {
@@ -597,7 +597,7 @@ export async function correctTeamPoolAssignmentAction(
 
   const parsed = correctTeamPoolAssignmentSchema.safeParse(input);
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Invalid pool assignment." };
+    return { error: parsed.error.issues[0]?.message ?? "Invalid bracket assignment." };
   }
 
   try {

@@ -106,7 +106,7 @@ export function BracketView({ tournamentId, categoryId, matches, teamPoolNumbers
     <div className="flex flex-col gap-8">
       {pools.map(([poolLabel, poolMatches]) => (
         <div key={poolLabel ?? "none"} className="flex flex-col gap-3">
-          <h3 className="text-base font-semibold">Pool {poolLabel ?? "—"}</h3>
+          <h3 className="text-base font-semibold">Bracket {poolLabel ?? "—"}</h3>
           <RoundGroups
             tournamentId={tournamentId}
             categoryId={categoryId}

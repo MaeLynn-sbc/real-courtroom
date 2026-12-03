@@ -421,7 +421,7 @@ export class TournamentDisplayService {
       const round = match.stage
         ? (STAGE_LABELS[match.stage] ?? match.stage)
         : match.poolLabel
-          ? `Pool ${match.poolLabel}`
+          ? `Bracket ${match.poolLabel}`
           : null;
       return {
         id: match.id,
@@ -512,7 +512,7 @@ export class TournamentDisplayService {
           ? (STAGE_LABELS[match.stage] ?? match.stage)
           : isRoundRobin
             ? match.poolLabel
-              ? `Pool ${match.poolLabel}`
+              ? `Bracket ${match.poolLabel}`
               : "Matches"
             : `Round ${match.round ?? 1}`;
         let group = groups.find((entry) => entry.label === label);

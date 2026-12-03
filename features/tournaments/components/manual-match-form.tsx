@@ -130,8 +130,8 @@ export function ManualMatchForm({ tournamentId, categoryId, teams }: ManualMatch
               <Label htmlFor="manualMatchStage">Stage (optional)</Label>
               <Select value={stage} onValueChange={(value) => setStage(value ?? "")}>
                 <SelectTrigger id="manualMatchStage" className="w-full">
-                  <SelectValue placeholder="Pool match">
-                    {(selected: string) => STAGE_LABELS[selected] ?? "Pool match"}
+                  <SelectValue placeholder="Bracket match">
+                    {(selected: string) => STAGE_LABELS[selected] ?? "Bracket match"}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>

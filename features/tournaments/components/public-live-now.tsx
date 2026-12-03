@@ -26,8 +26,8 @@ function roundLabel(match: MatchWithTeams): string {
   }
   if (match.poolLabel) {
     return match.round
-      ? `Pool ${match.poolLabel} · Round ${match.round}`
-      : `Pool ${match.poolLabel}`;
+      ? `Bracket ${match.poolLabel} · Round ${match.round}`
+      : `Bracket ${match.poolLabel}`;
   }
   return match.round ? `Round ${match.round}` : "Match";
 }

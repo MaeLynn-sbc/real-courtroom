@@ -46,7 +46,7 @@ function StandingsTable({
     <div className="border-line bg-navy-800 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border p-5">
       {label ? (
         <h3 className="font-jetbrains mb-2 text-[18px] font-extrabold tracking-widest uppercase">
-          Pool {label}
+          Bracket {label}
         </h3>
       ) : null}
       <table className="w-full table-fixed">
@@ -276,7 +276,7 @@ export function TournamentTvBoardSlide({ slide }: { slide: Exclude<TvSlide, { ki
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
-      <SlideHeading title={slide.title} subtitle="Bracket" />
+      <SlideHeading title={slide.title} subtitle="Playoffs" />
       <div className="flex min-h-0 flex-1 items-start gap-4">
         {slide.columns.map((column) => (
           <div key={column.label} className="flex min-w-0 flex-1 flex-col gap-3">

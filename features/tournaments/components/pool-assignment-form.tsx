@@ -66,7 +66,7 @@ function TeamPoolRow({
     const resolvedPoolLabel = isUnassigned ? null : poolLabel;
     const resolvedPosition = isUnassigned ? null : Number(position);
     if (!isUnassigned && (!position.trim() || !Number.isInteger(resolvedPosition) || resolvedPosition! < 1)) {
-      toast.error("Enter a real position number (1, 2, 3...) for this pool.");
+      toast.error("Enter a real position number (1, 2, 3...) for this bracket.");
       return;
     }
     startTransition(async () => {
@@ -104,7 +104,7 @@ function TeamPoolRow({
         toast.error(result.error);
         return;
       }
-      toast.success(`${team.name} removed from Pool ${team.poolLabel}.`);
+      toast.success(`${team.name} removed from Bracket ${team.poolLabel}.`);
       setPoolLabel(UNASSIGNED_VALUE);
       setPosition("");
       router.refresh();
@@ -119,13 +119,13 @@ function TeamPoolRow({
         <div className="flex items-center gap-2">
           <Select value={poolLabel} onValueChange={(next) => next && setPoolLabel(next)}>
             <SelectTrigger className="h-8 w-32 text-xs">
-              <SelectValue>{isUnassigned ? "Unassigned" : `Pool ${poolLabel}`}</SelectValue>
+              <SelectValue>{isUnassigned ? "Unassigned" : `Bracket ${poolLabel}`}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={UNASSIGNED_VALUE}>Unassigned</SelectItem>
               {POOL_LETTER_OPTIONS.map((letter) => (
                 <SelectItem key={letter} value={letter}>
-                  Pool {letter}
+                  Bracket {letter}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -252,7 +252,7 @@ function groupTeamsByPool(teams: Team[]): { key: string; label: string; teams: T
     })
     .map(([key, teamsInGroup]) => ({
       key,
-      label: key === UNASSIGNED_GROUP_KEY ? "Unassigned" : `Pool ${key}`,
+      label: key === UNASSIGNED_GROUP_KEY ? "Unassigned" : `Bracket ${key}`,
       teams: teamsInGroup.sort((a, b) => (a.poolPosition ?? 0) - (b.poolPosition ?? 0)),
     }));
 }
@@ -293,7 +293,7 @@ export function PoolAssignmentForm({
         toast.error(result.error);
         return;
       }
-      toast.success(`Drew ${poolCount} pool${poolCount === 1 ? "" : "s"}.`);
+      toast.success(`Drew ${poolCount} bracket${poolCount === 1 ? "" : "s"}.`);
       router.refresh();
     });
   }
@@ -309,7 +309,7 @@ export function PoolAssignmentForm({
       {!bracketGenerated ? (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Create pools</CardTitle>
+            <CardTitle className="text-base">Create brackets</CardTitle>
           </CardHeader>
           <form onSubmit={handleSubmit}>
             <CardContent className="flex flex-col gap-3">
@@ -327,18 +327,18 @@ export function PoolAssignmentForm({
                   >
                     <SelectTrigger id="poolMode">
                       <SelectValue>
-                        {mode === MODE_POOL_COUNT ? "Number of pools" : "Teams per pool"}
+                        {mode === MODE_POOL_COUNT ? "Number of brackets" : "Teams per bracket"}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={MODE_POOL_COUNT}>Number of pools</SelectItem>
-                      <SelectItem value={MODE_TEAMS_PER_POOL}>Teams per pool</SelectItem>
+                      <SelectItem value={MODE_POOL_COUNT}>Number of brackets</SelectItem>
+                      <SelectItem value={MODE_TEAMS_PER_POOL}>Teams per bracket</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="poolValue">
-                    {mode === MODE_POOL_COUNT ? "Number of pools" : "Teams per pool (e.g. 3 or 4)"}
+                    {mode === MODE_POOL_COUNT ? "Number of brackets" : "Teams per bracket (e.g. 3 or 4)"}
                   </Label>
                   <Input
                     id="poolValue"
@@ -350,7 +350,7 @@ export function PoolAssignmentForm({
                 </div>
                 <div className="flex items-end">
                   <Button type="submit" disabled={isPending} className="w-full">
-                    {isPending ? "Drawing…" : pools.length > 0 ? "Redraw pools" : "Create pools"}
+                    {isPending ? "Drawing…" : pools.length > 0 ? "Redraw brackets" : "Create brackets"}
                   </Button>
                 </div>
               </div>
@@ -359,7 +359,7 @@ export function PoolAssignmentForm({
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {pools.map((pool) => (
                     <div key={pool.poolLabel} className="rounded-md border p-2">
-                      <p className="text-xs font-semibold">Pool {pool.poolLabel}</p>
+                      <p className="text-xs font-semibold">Bracket {pool.poolLabel}</p>
                       <ul className="text-muted-foreground mt-1 text-xs">
                         {pool.teams.map((team) => (
                           <li key={team.teamId}>
@@ -379,9 +379,9 @@ export function PoolAssignmentForm({
 
       <div className="flex flex-col gap-3">
         <p className="text-muted-foreground text-xs">
-          Edit any team&apos;s pool and number by hand — e.g. as the live wheel-of-fortune draw
+          Edit any team&apos;s bracket and number by hand — e.g. as the live wheel-of-fortune draw
           names each team, or to fix a number after the fact. Works even once matchups have
-          already been generated; it never moves an already-created match to a different pool.
+          already been generated; it never moves an already-created match to a different bracket.
         </p>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {groupedTeams.map((group) => (
@@ -395,7 +395,7 @@ export function PoolAssignmentForm({
                     <TableRow>
                       <TableHead className="w-10">#</TableHead>
                       <TableHead>Team</TableHead>
-                      <TableHead>Pool</TableHead>
+                      <TableHead>Bracket</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>

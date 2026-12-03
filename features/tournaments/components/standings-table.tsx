@@ -39,7 +39,7 @@ export function StandingsTable({ standings, teamNames, teamPoolNumbers }: Standi
       <div className="flex flex-col gap-6">
         {pools.map(([poolLabel, poolRows]) => (
           <div key={poolLabel ?? "none"}>
-            {isPooled ? <h3 className="mb-2 text-sm font-semibold">Pool {poolLabel ?? "—"}</h3> : null}
+            {isPooled ? <h3 className="mb-2 text-sm font-semibold">Bracket {poolLabel ?? "—"}</h3> : null}
             <Table>
               <TableHeader>
                 <TableRow>
