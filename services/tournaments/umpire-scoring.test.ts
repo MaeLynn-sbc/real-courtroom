@@ -1,6 +1,7 @@
 import {
   applyEvent,
   endChangeDue,
+  endsJustSwitched,
   eventError,
   gameScores,
   nextGameDefaults,
@@ -202,19 +203,47 @@ describe("timeouts", () => {
 });
 
 describe("ends, corrections and undo", () => {
-  it("prompts for an end change at 6 in a one-game match to 11, until ends are switched", () => {
+  it("switches ends by itself at 6 in a one-game match to 11, once", () => {
     const five = replay(DOUBLES, [START, ...repeat(0, 5)]);
-    expect(endChangeDue(DOUBLES, five)).toBe(false);
+    expect(five.leftTeam).toBe(0);
+    expect(endsJustSwitched(DOUBLES, five)).toBe(false);
     const six = applyEvent(DOUBLES, five, { type: "RALLY", winner: 0 });
-    expect(endChangeDue(DOUBLES, six)).toBe(true);
-    const switched = applyEvent(DOUBLES, six, { type: "SWITCH_ENDS" });
-    expect(switched.leftTeam).toBe(1);
-    expect(endChangeDue(DOUBLES, switched)).toBe(false);
+    expect(six.leftTeam).toBe(1);
+    expect(endChangeDue(DOUBLES, six)).toBe(false);
+    expect(endsJustSwitched(DOUBLES, six)).toBe(true);
+    const seven = applyEvent(DOUBLES, six, { type: "RALLY", winner: 0 });
+    expect(seven.leftTeam).toBe(1);
+    expect(endsJustSwitched(DOUBLES, seven)).toBe(false);
   });
 
-  it("does not prompt in a non-deciding game", () => {
+  it("switches at 8 in a game to 15", () => {
+    const config: UmpireConfig = { ...DOUBLES, pointsToWin: 15 };
+    expect(replay(config, [START, ...repeat(0, 7)]).leftTeam).toBe(0);
+    expect(replay(config, [START, ...repeat(0, 8)]).leftTeam).toBe(1);
+  });
+
+  it("undoing the point that switched ends puts the teams back", () => {
+    const events = [START, ...repeat(0, 6)];
+    expect(replay(DOUBLES, events).leftTeam).toBe(1);
+    expect(replay(DOUBLES, events.slice(0, -1)).leftTeam).toBe(0);
+  });
+
+  it("a switch by hand only fixes the sides — the end change at 6 still happens", () => {
+    const fixed = applyEvent(DOUBLES, replay(DOUBLES, [START, ...repeat(0, 2)]), {
+      type: "SWITCH_ENDS",
+    });
+    expect(fixed.leftTeam).toBe(1);
+    let state = fixed;
+    for (let point = 0; point < 4; point += 1) {
+      state = applyEvent(DOUBLES, state, { type: "RALLY", winner: 0 });
+    }
+    expect(state.score[0]).toBe(6);
+    expect(state.leftTeam).toBe(0);
+  });
+
+  it("does not switch in a non-deciding game", () => {
     const config: UmpireConfig = { ...DOUBLES, bestOf: 3 };
-    expect(endChangeDue(config, replay(config, [START, ...repeat(0, 7)]))).toBe(false);
+    expect(replay(config, [START, ...repeat(0, 7)]).leftTeam).toBe(0);
   });
 
   it("lets the umpire set the position outright, and a winning correction ends the game", () => {

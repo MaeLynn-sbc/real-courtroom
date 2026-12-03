@@ -158,10 +158,20 @@ function gameWinner(config: UmpireConfig, score: [number, number]): TeamIndex | 
   return null;
 }
 
+// Owner request (2026-12-04): the teams "will automatically change court
+// when 6 if up to 11 and 8 when 15." The moment the leading team reaches
+// the end-change score, the sides swap on their own — once per game. It
+// is part of scoring the point, so Undo on that point undoes the swap.
+function switchEndsIfDue(config: UmpireConfig, state: LiveState): LiveState {
+  return endChangeDue(config, state)
+    ? { ...state, leftTeam: otherTeam(state.leftTeam), endsSwitchedThisGame: true }
+    : state;
+}
+
 function closeGameIfWon(config: UmpireConfig, state: LiveState): LiveState {
   const winner = gameWinner(config, state.score);
   if (winner === null) {
-    return state;
+    return switchEndsIfDue(config, state);
   }
   const gamesWon: [number, number] = [state.gamesWon[0], state.gamesWon[1]];
   gamesWon[winner] += 1;
@@ -280,8 +290,11 @@ export function applyEvent(config: UmpireConfig, state: LiveState, event: Umpire
     case "END_TIMEOUT":
       return { ...state, activeTimeout: null };
 
+    // By hand, from More: only fixes which team is shown on which side
+    // (e.g. the wrong team was put on the left at the start). It does not
+    // count as the game's end change, which still happens on its own.
     case "SWITCH_ENDS":
-      return { ...state, leftTeam: otherTeam(state.leftTeam), endsSwitchedThisGame: true };
+      return { ...state, leftTeam: otherTeam(state.leftTeam) };
 
     case "ADJUST":
       return closeGameIfWon(config, {
@@ -332,11 +345,17 @@ export function rallyOutcome(
   return config.doubles && state.serverNumber === 1 ? "SECOND_SERVER" : "SIDE_OUT";
 }
 
+/** The score at which ends change: 6 in a game to 11, 8 to 15, 11 to 21. */
+export function endChangeScore(config: UmpireConfig): number {
+  return config.pointsToWin >= 21 ? 11 : config.pointsToWin >= 15 ? 8 : 6;
+}
+
 /**
  * Ends are switched mid-game in a deciding game (and in a one-game
  * match): at 6 in a game to 11, 8 in a game to 15, 11 in a game to 21.
- * True from the moment a team reaches that score until the umpire
- * switches ends. A prompt only — it never blocks scoring.
+ * True when a team has reached that score and the ends have not been
+ * switched yet this game — the reducer then switches them at once (see
+ * switchEndsIfDue), so a state it produced never stays "due".
  */
 export function endChangeDue(config: UmpireConfig, state: LiveState): boolean {
   if (state.phase !== "playing" || state.endsSwitchedThisGame) {
@@ -345,8 +364,19 @@ export function endChangeDue(config: UmpireConfig, state: LiveState): boolean {
   if (state.gameNumber !== config.bestOf) {
     return false;
   }
-  const switchAt = config.pointsToWin >= 21 ? 11 : config.pointsToWin >= 15 ? 8 : 6;
-  return Math.max(state.score[0], state.score[1]) >= switchAt;
+  return Math.max(state.score[0], state.score[1]) >= endChangeScore(config);
+}
+
+/**
+ * True right after the automatic end change, until the next point: the
+ * umpire's cue to send the teams to the other side.
+ */
+export function endsJustSwitched(config: UmpireConfig, state: LiveState): boolean {
+  return (
+    state.phase === "playing" &&
+    state.endsSwitchedThisGame &&
+    Math.max(state.score[0], state.score[1]) === endChangeScore(config)
+  );
 }
 
 /** Sensible defaults for the next game: ends swap, and the team that received first now serves first. */

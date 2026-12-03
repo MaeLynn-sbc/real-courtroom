@@ -21,7 +21,7 @@ import type {
   UmpireOpResult,
 } from "@/services/tournaments/umpire.service";
 import {
-  endChangeDue,
+  endsJustSwitched,
   eventError,
   nextGameDefaults,
   otherTeam,
@@ -264,7 +264,12 @@ function GameSetup({
           ))
         : null}
 
-      <Choice label="On your left" value={leftTeam} onChange={setLeftTeam} options={teamOptions} />
+      <Choice
+        label="On your left (umpire's view)"
+        value={leftTeam}
+        onChange={setLeftTeam}
+        options={teamOptions}
+      />
 
       <button type="button" className={PRIMARY} disabled={busy} onClick={handleStart}>
         {busy ? "Starting…" : `Start game ${gameNumber}`}
@@ -1032,14 +1037,15 @@ export function UmpireScorer({ initialView }: { initialView: UmpireMatchView }) 
         </p>
       </div>
 
-      {endChangeDue(config, state) ? (
-        <button
-          type="button"
-          onClick={() => dispatch({ kind: "event", event: { type: "SWITCH_ENDS" } })}
-          className="bg-coral text-navy-900 min-h-12 rounded-xl px-4 text-base font-bold"
+      {/* The sides have just swapped on their own (owner request,
+          2026-12-04). Shown until the next point is scored. */}
+      {endsJustSwitched(config, state) ? (
+        <p
+          role="status"
+          className="bg-coral text-navy-900 rounded-xl px-4 py-3 text-center text-base font-bold"
         >
-          Switch ends now — tap when the teams have changed sides
-        </button>
+          Change ends now — the teams switch sides. The screen has already swapped them.
+        </p>
       ) : null}
 
       <div className="flex flex-1 flex-col items-stretch gap-2 landscape:flex-row">
@@ -1103,7 +1109,7 @@ export function UmpireScorer({ initialView }: { initialView: UmpireMatchView }) 
               setDialog("none");
             }}
           >
-            Switch ends
+            Swap sides on screen (fix a wrong side)
           </button>
           <button type="button" className={SECONDARY} onClick={() => setDialog("forfeit")}>
             A team retires or forfeits
