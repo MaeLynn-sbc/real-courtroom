@@ -16,6 +16,8 @@ export const viewport: Viewport = {
 
 export default function UmpireLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="bg-navy-900 text-bone min-h-svh touch-manipulation select-none">{children}</div>
+    <div className="umpire-light bg-navy-900 text-bone min-h-svh touch-manipulation select-none">
+      {children}
+    </div>
   );
 }

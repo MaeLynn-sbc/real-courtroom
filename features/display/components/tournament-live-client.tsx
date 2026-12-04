@@ -1,0 +1,480 @@
+"use client";
+
+import Image from "next/image";
+import { useEffect, useState } from "react";
+
+import { Logo } from "@/components/shared/logo";
+import { pickNextUp } from "@/features/display/lib/tournament-tv-next-up";
+import { cn } from "@/lib/utils";
+import type {
+  TournamentDisplayBoardMatch,
+  TournamentDisplayCategoryBoard,
+  TournamentDisplayData,
+  TournamentDisplayMatch,
+  TournamentDisplayResult,
+} from "@/services/display/tournament-display.service";
+
+// The phone page behind the QR code (/live): everything /tourtv takes
+// turns showing, as one page to scroll. Reads the same public feed
+// (/api/tournament-display) and refreshes itself, so nobody has to pull
+// to reload. View only — there is nothing to tap that changes anything.
+
+const NEXT_UP_COUNT = 6;
+const RETRY_MS = 5_000;
+
+const timeFormatter = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "Asia/Manila",
+});
+
+function timeOf(iso: string | null): string | null {
+  return iso ? timeFormatter.format(new Date(iso)) : null;
+}
+
+function teamText(team: TournamentDisplayMatch["team1"]): string {
+  return team.names.join(" / ");
+}
+
+// A schedule reads top to bottom by the clock; matches with no time yet
+// go last, in the order they were made.
+function byTime(matches: TournamentDisplayBoardMatch[]): TournamentDisplayBoardMatch[] {
+  return matches
+    .map((match, index) => ({ match, index }))
+    .sort((a, b) => {
+      const at = a.match.scheduledAt ? new Date(a.match.scheduledAt).getTime() : Infinity;
+      const bt = b.match.scheduledAt ? new Date(b.match.scheduledAt).getTime() : Infinity;
+      return at === bt ? a.index - b.index : at - bt;
+    })
+    .map((entry) => entry.match);
+}
+
+function SectionTitle({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <h2
+      id={id}
+      className="font-display text-green scroll-mt-28 text-2xl leading-none font-extrabold uppercase"
+    >
+      {children}
+    </h2>
+  );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="text-slate text-sm">{children}</p>;
+}
+
+// One team per line with its score at the right; the winner (or nobody,
+// while the match is undecided) stands out.
+function TeamRows({
+  teams,
+  numbers,
+  scores,
+  winner,
+  servingTeam,
+  servingDots,
+  live,
+}: {
+  teams: [string, string];
+  numbers?: [string | null, string | null];
+  scores: [number, number][];
+  winner: 0 | 1 | null;
+  servingTeam?: 0 | 1 | null;
+  servingDots?: string | null;
+  live?: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      {teams.map((team, index) => {
+        const won = winner === index;
+        const lost = winner !== null && !won;
+        return (
+          <div
+            key={index}
+            className={cn(
+              "flex items-start gap-3 text-[15px] leading-snug",
+              won ? "text-green font-bold" : lost ? "text-slate" : "text-bone font-semibold",
+            )}
+          >
+            <span className="min-w-0 flex-1 break-words">
+              {numbers?.[index] ? (
+                <span className="text-green mr-1.5">{numbers[index]}</span>
+              ) : null}
+              {team}
+              {servingTeam === index ? (
+                <span className="text-green ml-1.5 text-xs" aria-label="serving">
+                  {servingDots ?? "●"}
+                </span>
+              ) : null}
+            </span>
+            {scores.length > 0 ? (
+              <span className="font-jetbrains flex shrink-0 gap-2 tabular-nums">
+                {scores.map((game, gameIndex) => {
+                  const current = live && gameIndex === scores.length - 1;
+                  return (
+                    <span
+                      key={gameIndex}
+                      className={cn(
+                        "min-w-[26px] text-center",
+                        current && "bg-bone text-navy-900 rounded px-1 font-extrabold",
+                      )}
+                    >
+                      {game[index]}
+                    </span>
+                  );
+                })}
+              </span>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Card({ children, live }: { children: React.ReactNode; live?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "bg-navy-800 flex flex-col gap-2 rounded-xl border p-3.5",
+        live ? "border-coral" : "border-line",
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Tag({ tone, children }: { tone: "live" | "time" | "muted"; children: React.ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "font-jetbrains text-[11px] font-bold tracking-[0.12em] uppercase",
+        tone === "live" ? "text-coral" : tone === "time" ? "text-green" : "text-slate",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+function CourtCard({
+  courtName,
+  match,
+}: {
+  courtName: string;
+  match: TournamentDisplayMatch | null;
+}) {
+  const live = match?.status === "IN_PROGRESS";
+  return (
+    <Card live={live}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-jetbrains text-bone text-sm font-extrabold tracking-widest uppercase">
+          {courtName}
+        </span>
+        {match ? (
+          live ? (
+            <Tag tone="live">● Live</Tag>
+          ) : (
+            <Tag tone="time">
+              Up now{timeOf(match.scheduledAt) ? ` · ${timeOf(match.scheduledAt)}` : ""}
+            </Tag>
+          )
+        ) : (
+          <Tag tone="muted">Available</Tag>
+        )}
+      </div>
+      {match ? (
+        <>
+          <span className="text-slate text-xs">{match.categoryLabel}</span>
+          <TeamRows
+            teams={[teamText(match.team1), teamText(match.team2)]}
+            numbers={[match.team1.number, match.team2.number]}
+            scores={live ? match.scores : []}
+            winner={null}
+            servingTeam={match.servingTeam}
+            servingDots={match.servingDots}
+            live={live}
+          />
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
+function UpcomingCard({ match, label }: { match: TournamentDisplayMatch; label: string }) {
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-2">
+        <Tag tone="muted">{label}</Tag>
+        {timeOf(match.scheduledAt) ? <Tag tone="time">{timeOf(match.scheduledAt)}</Tag> : null}
+      </div>
+      <span className="text-slate text-xs">{match.categoryLabel}</span>
+      <TeamRows
+        teams={[teamText(match.team1), teamText(match.team2)]}
+        numbers={[match.team1.number, match.team2.number]}
+        scores={[]}
+        winner={null}
+      />
+    </Card>
+  );
+}
+
+function ResultCard({ result }: { result: TournamentDisplayResult }) {
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-slate min-w-0 text-xs">{result.label}</span>
+        <Tag tone="muted">{result.status === "WALKOVER" ? "Walkover" : "Final"}</Tag>
+      </div>
+      <TeamRows
+        teams={[result.team1, result.team2]}
+        scores={result.scores}
+        winner={result.winner}
+      />
+    </Card>
+  );
+}
+
+function ScheduleRow({ match }: { match: TournamentDisplayBoardMatch }) {
+  const live = match.status === "IN_PROGRESS";
+  const done = match.status === "COMPLETED" || match.status === "WALKOVER";
+  const when = live
+    ? "● Live"
+    : match.status === "WALKOVER"
+      ? "W/O"
+      : done
+        ? "Final"
+        : (timeOf(match.scheduledAt) ?? "—");
+  return (
+    <div className={cn("flex gap-3 border-t py-2.5", live ? "border-coral" : "border-line")}>
+      <div className="flex w-[68px] shrink-0 flex-col">
+        <Tag tone={live ? "live" : done ? "muted" : "time"}>{when}</Tag>
+        {match.courtName && !done ? (
+          <span className="text-slate text-[11px]">{match.courtName}</span>
+        ) : null}
+      </div>
+      <div className="min-w-0 flex-1">
+        <TeamRows
+          teams={[match.team1, match.team2]}
+          scores={match.scores}
+          winner={match.winner}
+          live={live}
+        />
+      </div>
+    </div>
+  );
+}
+
+function CategorySection({
+  board,
+  index,
+}: {
+  board: TournamentDisplayCategoryBoard;
+  index: number;
+}) {
+  const pools = board.standings.filter((pool) => pool.rows.length > 0);
+  return (
+    <section className="flex flex-col gap-3">
+      <SectionTitle id={`category-${index}`}>{board.name}</SectionTitle>
+
+      {pools.map((pool) => (
+        <div key={pool.label ?? "all"} className="bg-navy-800 border-line rounded-xl border p-3.5">
+          <h3 className="font-jetbrains text-bone mb-2 text-xs font-extrabold tracking-widest uppercase">
+            Standings{pool.label ? ` · Bracket ${pool.label}` : ""}
+          </h3>
+          <table className="w-full text-[14px]">
+            <thead>
+              <tr className="font-jetbrains text-slate text-[10px] tracking-widest uppercase">
+                <th className="w-6 pb-1 text-left font-bold">#</th>
+                <th className="pb-1 text-left font-bold">Team</th>
+                <th className="w-8 pb-1 text-right font-bold">W</th>
+                <th className="w-8 pb-1 text-right font-bold">L</th>
+                <th className="w-11 pb-1 text-right font-bold">+/-</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pool.rows.map((row, rowIndex) => (
+                <tr key={rowIndex} className="border-line border-t align-top">
+                  <td className="text-slate py-1.5 font-bold">{rowIndex + 1}</td>
+                  <td className="text-bone py-1.5 leading-snug font-semibold break-words">
+                    {row.number ? <span className="text-green mr-1.5">{row.number}</span> : null}
+                    {row.team}
+                  </td>
+                  <td className="font-jetbrains text-bone py-1.5 text-right font-extrabold tabular-nums">
+                    {row.wins}
+                  </td>
+                  <td className="font-jetbrains text-slate py-1.5 text-right tabular-nums">
+                    {row.losses}
+                  </td>
+                  <td className="font-jetbrains text-slate py-1.5 text-right tabular-nums">
+                    {row.pointDifferential > 0
+                      ? `+${row.pointDifferential}`
+                      : row.pointDifferential}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+
+      {board.groups.map((group) => (
+        <div
+          key={group.label}
+          className="bg-navy-800 border-line rounded-xl border px-3.5 pt-3.5 pb-1"
+        >
+          <h3 className="font-jetbrains text-bone mb-2 text-xs font-extrabold tracking-widest uppercase">
+            {group.playoff ? group.label : `Schedule · ${group.label}`}
+          </h3>
+          {byTime(group.matches).map((match) => (
+            <ScheduleRow key={match.id} match={match} />
+          ))}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export function TournamentLiveClient({
+  initialData,
+  refreshIntervalSeconds,
+}: {
+  initialData: TournamentDisplayData;
+  refreshIntervalSeconds: number;
+}) {
+  const [data, setData] = useState(initialData);
+  const [stale, setStale] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout>;
+    const everyMs = Math.max(5, refreshIntervalSeconds) * 1000;
+
+    async function poll() {
+      // A phone in a pocket doesn't need to keep asking.
+      if (document.visibilityState === "hidden") {
+        timeoutId = setTimeout(poll, everyMs);
+        return;
+      }
+      try {
+        const response = await fetch("/api/tournament-display", { cache: "no-store" });
+        if (!response.ok) throw new Error(String(response.status));
+        const json = (await response.json()) as TournamentDisplayData;
+        if (cancelled) return;
+        setData(json);
+        setStale(false);
+        timeoutId = setTimeout(poll, everyMs);
+      } catch {
+        if (cancelled) return;
+        setStale(true);
+        timeoutId = setTimeout(poll, RETRY_MS);
+      }
+    }
+
+    timeoutId = setTimeout(poll, everyMs);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+    };
+  }, [refreshIntervalSeconds]);
+
+  const upcoming = pickNextUp(data.staged, data.unscheduled, NEXT_UP_COUNT);
+  const results = data.recentResults ?? [];
+  const boards = data.boards ?? [];
+  const nextLabels = ["Next up", "After that", "Then"];
+
+  const links = [
+    { href: "#courts", label: "Courts" },
+    { href: "#next", label: "Next" },
+    { href: "#results", label: "Results" },
+    ...boards.map((board, index) => ({ href: `#category-${index}`, label: board.name })),
+  ];
+
+  return (
+    <div className="bg-navy-900 text-bone min-h-svh">
+      <header className="bg-navy-900/95 border-line sticky top-0 z-10 border-b backdrop-blur">
+        <div className="mx-auto flex max-w-xl items-center gap-3 px-4 pt-3 pb-2">
+          {data.tournamentLogoUrl ? (
+            <div className="relative h-9 w-24 shrink-0">
+              <Image
+                src={data.tournamentLogoUrl}
+                alt={data.tournamentName ?? "Tournament logo"}
+                fill
+                className="object-contain object-left"
+                unoptimized
+                priority
+              />
+            </div>
+          ) : null}
+          <div className="min-w-0 flex-1">
+            <h1 className="font-display truncate text-xl leading-none font-extrabold uppercase">
+              {data.tournamentName ?? "Tournament"}
+            </h1>
+            <p
+              className={cn(
+                "font-jetbrains mt-1 text-[10px] font-bold tracking-widest uppercase",
+                stale ? "text-coral" : "text-slate",
+              )}
+            >
+              {stale ? "Reconnecting…" : "Live scores · updates by itself"}
+            </p>
+          </div>
+          <Logo size="sm" />
+        </div>
+        <nav
+          aria-label="Sections"
+          className="mx-auto flex max-w-xl [scrollbar-width:none] gap-2 overflow-x-auto px-4 pb-2.5"
+        >
+          {links.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              className="border-line text-bone bg-navy-800 shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold whitespace-nowrap"
+            >
+              {link.label}
+            </a>
+          ))}
+        </nav>
+      </header>
+
+      <main className="mx-auto flex max-w-xl flex-col gap-8 px-4 pt-5 pb-16">
+        <section className="flex flex-col gap-3">
+          <SectionTitle id="courts">On court now</SectionTitle>
+          {data.courts.length === 0 ? <Empty>No courts to show right now.</Empty> : null}
+          {data.courts.map((court) => (
+            <CourtCard
+              key={court.courtName}
+              courtName={court.courtName}
+              match={court.matches[0] ?? null}
+            />
+          ))}
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <SectionTitle id="next">Next up</SectionTitle>
+          {upcoming.length === 0 ? <Empty>No upcoming matches have a time yet.</Empty> : null}
+          {upcoming.map((match, index) => (
+            <UpcomingCard key={match.id} match={match} label={nextLabels[index] ?? "Coming up"} />
+          ))}
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <SectionTitle id="results">Latest results</SectionTitle>
+          {results.length === 0 ? <Empty>No finished matches yet.</Empty> : null}
+          {results.map((result) => (
+            <ResultCard key={result.id} result={result} />
+          ))}
+        </section>
+
+        {boards.map((board, index) => (
+          <CategorySection key={board.id} board={board} index={index} />
+        ))}
+
+        {boards.length === 0 ? (
+          <Empty>Brackets and schedules appear here once the matchups are made.</Empty>
+        ) : null}
+      </main>
+    </div>
+  );
+}
