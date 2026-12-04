@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+
+import { buttonVariants } from "@/components/ui/button";
 import { notFound } from "next/navigation";
 
 import { BracketView } from "@/features/tournaments/components/bracket-view";
@@ -96,7 +98,10 @@ export default async function CategoryDetailPage({ params }: CategoryDetailPageP
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  const poolsByLabel = new Map<string, { teamId: string; name: string; poolPosition: number | null }[]>();
+  const poolsByLabel = new Map<
+    string,
+    { teamId: string; name: string; poolPosition: number | null }[]
+  >();
   for (const registration of category.registrations) {
     if (registration.status !== "CONFIRMED" || !registration.poolLabel) continue;
     const list = poolsByLabel.get(registration.poolLabel) ?? [];
@@ -179,9 +184,12 @@ export default async function CategoryDetailPage({ params }: CategoryDetailPageP
             <Link
               href={`/dashboard/tournaments/${tournamentId}/categories/${categoryId}/scoresheet`}
               target="_blank"
-              className="text-primary text-sm underline underline-offset-2"
+              // A real button, named for what it is for (owner request,
+              // 2026-12-04) — the small "Scoresheet" text link was easy
+              // to miss for anyone who didn't already know it was there.
+              className={buttonVariants({ size: "lg" })}
             >
-              Scoresheet ↗
+              Court assignments (Scoresheet) ↗
             </Link>
             {!bracketGenerated ? (
               <GenerateBracketButton
@@ -202,7 +210,9 @@ export default async function CategoryDetailPage({ params }: CategoryDetailPageP
           <p className="text-muted-foreground text-sm">
             {confirmedCount} confirmed team{confirmedCount === 1 ? "" : "s"} — at least 2 are
             required to {isRoundRobin ? "create the matchups" : "generate the bracket"}.
-            {isRoundRobin ? " Score entry for each match appears here once matchups are created." : ""}
+            {isRoundRobin
+              ? " Score entry for each match appears here once matchups are created."
+              : ""}
           </p>
         ) : null}
         {isRoundRobin ? (
@@ -222,12 +232,20 @@ export default async function CategoryDetailPage({ params }: CategoryDetailPageP
           matches={matches}
           teamPoolNumbers={teamPoolNumbers}
         />
-        <ManualMatchForm tournamentId={tournamentId} categoryId={categoryId} teams={confirmedTeams} />
+        <ManualMatchForm
+          tournamentId={tournamentId}
+          categoryId={categoryId}
+          teams={confirmedTeams}
+        />
       </section>
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-medium">Standings</h2>
-        <StandingsTable standings={standings} teamNames={teamNames} teamPoolNumbers={teamPoolNumbers} />
+        <StandingsTable
+          standings={standings}
+          teamNames={teamNames}
+          teamPoolNumbers={teamPoolNumbers}
+        />
       </section>
     </div>
   );

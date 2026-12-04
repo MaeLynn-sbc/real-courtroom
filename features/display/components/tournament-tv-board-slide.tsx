@@ -114,7 +114,7 @@ const MATCH_CELL_SIZES: Record<
     whenText: "text-[17px]",
     court: "text-[12px]",
     team: "gap-3 text-[21px] leading-snug",
-    score: "w-[26px]",
+    score: "w-[32px]",
   },
   lg: {
     box: "gap-6 rounded-2xl px-6 py-4",
@@ -122,7 +122,7 @@ const MATCH_CELL_SIZES: Record<
     whenText: "text-[24px]",
     court: "text-[16px]",
     team: "gap-5 text-[30px] leading-snug",
-    score: "w-[40px]",
+    score: "w-[46px]",
   },
   xl: {
     box: "gap-8 rounded-2xl px-8 py-5",
@@ -130,7 +130,7 @@ const MATCH_CELL_SIZES: Record<
     whenText: "text-[32px]",
     court: "text-[20px]",
     team: "gap-6 text-[40px] leading-snug",
-    score: "w-[54px]",
+    score: "w-[62px]",
   },
 };
 
@@ -200,12 +200,22 @@ function MatchCell({
           </span>
         ) : null}
       </div>
-      <div className={cn("flex min-w-0 flex-1 flex-col", stackNames ? "gap-2" : null)}>
+      {/* Owner request (2026-12-04): "make sure the score is big and not
+          too far away from the name." Two columns that are only as wide
+          as they need to be — names, then scores right beside them
+          (lined up under each other) — instead of the score pushed to
+          the far edge of the box. */}
+      <div
+        className={cn(
+          "grid min-w-0 flex-1 grid-cols-[minmax(0,auto)_auto] content-center items-center justify-start gap-x-6",
+          stackNames ? "gap-y-2" : null,
+        )}
+      >
         {([match.team1, match.team2] as const).map((team, index) => (
           <div
             key={index}
             className={cn(
-              "flex items-center",
+              "contents",
               sizes.team,
               // Owner request (2026-12-02): the winner's names and
               // score stand out in green once a match is over.
@@ -217,7 +227,7 @@ function MatchCell({
             )}
           >
             {stackNames ? (
-              <span className="block min-w-0 flex-1 leading-tight">
+              <span className="block min-w-0 leading-tight">
                 {team.split(" / ").map((name, nameIndex) => (
                   <span
                     key={nameIndex}
@@ -228,11 +238,11 @@ function MatchCell({
                 ))}
               </span>
             ) : (
-              <span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+              <span className="block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
                 {team}
               </span>
             )}
-            <span className="font-jetbrains flex shrink-0 gap-3 tabular-nums">
+            <span className="font-jetbrains flex shrink-0 gap-3 text-[1.2em] font-extrabold tabular-nums">
               {match.scores.map((game, gameIndex) => (
                 <span key={gameIndex} className={cn("text-right", sizes.score)}>
                   {game[index]}
@@ -273,42 +283,52 @@ export function ResultRow({
         {result.label}
         {result.status === "WALKOVER" ? " · Walkover" : ""}
       </span>
-      {([result.team1, result.team2] as const).map((team, index) => {
-        const won = result.winner === index;
-        return (
-          <div
-            key={index}
-            className={cn(
-              "flex items-center gap-4 leading-tight",
-              large ? "text-[44px]" : "text-[24px]",
-              won ? "text-green font-extrabold" : "text-slate font-bold",
-            )}
-          >
-            <span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
-              {team}
-            </span>
-            {won && large ? (
+      {/* Names, then the score right beside them, then the Winner tag
+          (owner, 2026-12-04: the score was "so far away" at the right
+          edge). Columns only as wide as their contents, so the scores
+          line up under each other next to the longer name. */}
+      <div
+        className={cn(
+          "grid min-w-0 grid-cols-[minmax(0,auto)_auto_auto] items-center justify-start leading-tight",
+          large ? "gap-x-8 gap-y-4 text-[44px]" : "gap-x-5 gap-y-1 text-[24px]",
+        )}
+      >
+        {([result.team1, result.team2] as const).map((team, index) => {
+          const won = result.winner === index;
+          return (
+            <div
+              key={index}
+              className={cn("contents", won ? "text-green font-extrabold" : "text-slate font-bold")}
+            >
+              <span className="block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
+                {team}
+              </span>
               <span
                 className={cn(
-                  "bg-green text-navy-900 font-jetbrains shrink-0 rounded font-extrabold tracking-widest uppercase",
-                  large ? "px-3 py-1 text-[18px]" : "px-2 py-0.5 text-[12px]",
+                  "font-jetbrains flex shrink-0 text-[1.15em] font-extrabold tabular-nums",
+                  large ? "gap-6" : "gap-4",
                 )}
               >
-                Winner
+                {result.scores.map((game, gameIndex) => (
+                  <span
+                    key={gameIndex}
+                    className={cn("text-right", large ? "w-[72px]" : "w-[40px]")}
+                  >
+                    {game[index]}
+                  </span>
+                ))}
               </span>
-            ) : null}
-            <span
-              className={cn("font-jetbrains flex shrink-0 tabular-nums", large ? "gap-6" : "gap-4")}
-            >
-              {result.scores.map((game, gameIndex) => (
-                <span key={gameIndex} className={cn("text-right", large ? "w-[64px]" : "w-[36px]")}>
-                  {game[index]}
+              {won && large ? (
+                <span className="bg-green text-navy-900 font-jetbrains shrink-0 rounded px-3 py-1 text-[18px] font-extrabold tracking-widest uppercase">
+                  Winner
                 </span>
-              ))}
-            </span>
-          </div>
-        );
-      })}
+              ) : (
+                <span />
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

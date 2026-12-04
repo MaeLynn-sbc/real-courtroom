@@ -172,7 +172,9 @@ export function ScoresheetView({
 
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{categoryName}</h1>
-        <p className="text-muted-foreground text-sm">{tournamentName} · Scoresheet</p>
+        <p className="text-muted-foreground text-sm">
+          {tournamentName} · Scoresheet · Court assignments
+        </p>
       </div>
 
       {matches.length === 0 ? (

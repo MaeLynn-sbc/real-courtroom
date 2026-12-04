@@ -27,9 +27,10 @@ import type {
 // for the "any matches at all?" empty state, now that the data isn't
 // one flat array anymore (owner request, 2026-08-15: real per-court
 // queues, not just a single match per court).
-// Scroll layout: reading speed, and the pause at the very bottom.
+// Scroll layout: reading speed, and the short pause on the courts when
+// the page first opens.
 const TV_SCROLL_PX_PER_SECOND = 45;
-const TV_SCROLL_BOTTOM_HOLD_MS = 4_000;
+const TV_SCROLL_START_HOLD_MS = 4_000;
 
 // How long a just-finished match's result takes over the screen.
 const RESULT_FLASH_MS = 12_000;
@@ -179,11 +180,32 @@ export function TournamentTvDisplayClient({
     return () => clearTimeout(id);
   }, [slideCount, slideKind, slideIndex, slideTurn, layout]);
 
-  // Scroll layout: hold on the courts, glide down at reading speed, hold
-  // at the bottom, return to the top. `slideTurn` changes when a team is
-  // called to a court, which sends the page straight back to the courts
-  // for a fresh hold — a called team must be able to see its court.
+  // Scroll layout. Owner (2026-12-04): "the scrolling doesnt end. it
+  // should be continuous" — so it is one endless loop, like a ticker:
+  // the whole page is drawn twice, one copy under the other, and the
+  // moment the first copy has gone by the position steps back by exactly
+  // one copy's height. Both copies look the same, so nothing jumps and
+  // it never stops at a bottom.
+  //
+  // The one pause: `slideTurn` changes when a team is called to a court,
+  // which sends the page back to the courts and holds it there — a
+  // called team must be able to see its court.
   const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollCopyRef = useRef<HTMLDivElement>(null);
+  // The height of the scrolling window, so the courts fill exactly one
+  // screenful of it (measured, not a CSS unit: this runs on old TV
+  // browsers).
+  const [scrollWindowPx, setScrollWindowPx] = useState<number | null>(null);
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (layout !== "scroll" || !element) {
+      return;
+    }
+    const measure = () => setScrollWindowPx(element.clientHeight);
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [layout]);
   useEffect(() => {
     if (layout !== "scroll") {
       return;
@@ -194,28 +216,23 @@ export function TournamentTvDisplayClient({
     }
     element.scrollTop = 0;
     let position = 0;
-    let holdUntil = performance.now() + TV_COURTS_SLIDE_MS;
-    let atBottomSince: number | null = null;
+    const holdUntil =
+      performance.now() + (slideTurn > 0 ? TV_COURTS_SLIDE_MS : TV_SCROLL_START_HOLD_MS);
     let last = performance.now();
     const id = window.setInterval(() => {
       const nowMs = performance.now();
       const elapsed = nowMs - last;
       last = nowMs;
-      const max = element.scrollHeight - element.clientHeight;
-      if (max <= 0 || nowMs < holdUntil) {
+      // Where the second copy starts = the height of one full loop. No
+      // second copy (nothing but the courts to show): nothing to scroll.
+      const loop = scrollCopyRef.current?.offsetTop ?? 0;
+      if (loop <= 0 || nowMs < holdUntil) {
         return;
       }
-      if (position >= max) {
-        atBottomSince ??= nowMs;
-        if (nowMs - atBottomSince >= TV_SCROLL_BOTTOM_HOLD_MS) {
-          position = 0;
-          element.scrollTop = 0;
-          atBottomSince = null;
-          holdUntil = nowMs + TV_COURTS_SLIDE_MS;
-        }
-        return;
+      position += (TV_SCROLL_PX_PER_SECOND * elapsed) / 1000;
+      if (position >= loop) {
+        position -= loop;
       }
-      position = Math.min(max, position + (TV_SCROLL_PX_PER_SECOND * elapsed) / 1000);
       element.scrollTop = position;
     }, 40);
     return () => window.clearInterval(id);
@@ -549,29 +566,44 @@ export function TournamentTvDisplayClient({
       {layout === "scroll" ? (
         <div
           ref={scrollRef}
-          className="flex min-h-0 flex-1 [scrollbar-width:none] flex-col gap-10 overflow-y-auto"
+          className="relative min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto"
         >
-          {/* The first screenful is exactly the courts screen. */}
-          <div className="flex h-full shrink-0 flex-col gap-6">
-            <div className="flex min-h-0 flex-1 flex-col gap-4">
-              {data.courts.map((court) => (
-                <CourtCard
-                  key={court.courtName}
-                  courtName={court.courtName}
-                  matches={court.matches}
-                />
-              ))}
-            </div>
-            <NextUpRow staged={data.staged} unscheduled={data.unscheduled} />
-          </div>
-          {slides.map((entry, index) =>
-            entry.kind === "courts" ? null : (
-              <div key={index} className="flex shrink-0 flex-col">
-                <TournamentTvBoardSlide slide={entry} />
+          {/* Drawn twice when there is more than the courts to show, so
+              the scroll can loop without a visible jump (see the scroll
+              effect). The second copy is a picture of the first for
+              sighted viewers only. */}
+          {(slides.length > 1 ? [0, 1] : [0]).map((copy) => (
+            <div
+              key={copy}
+              ref={copy === 1 ? scrollCopyRef : undefined}
+              aria-hidden={copy === 1}
+              className="flex flex-col gap-10 pb-10"
+            >
+              {/* The first screenful is exactly the courts screen. */}
+              <div
+                className="flex shrink-0 flex-col gap-6"
+                style={{ height: scrollWindowPx ?? "80dvh" }}
+              >
+                <div className="flex min-h-0 flex-1 flex-col gap-4">
+                  {data.courts.map((court) => (
+                    <CourtCard
+                      key={court.courtName}
+                      courtName={court.courtName}
+                      matches={court.matches}
+                    />
+                  ))}
+                </div>
+                <NextUpRow staged={data.staged} unscheduled={data.unscheduled} />
               </div>
-            ),
-          )}
-          <div className="h-8 shrink-0" />
+              {slides.map((entry, index) =>
+                entry.kind === "courts" ? null : (
+                  <div key={index} className="flex shrink-0 flex-col">
+                    <TournamentTvBoardSlide slide={entry} />
+                  </div>
+                ),
+              )}
+            </div>
+          ))}
         </div>
       ) : slide.kind !== "courts" ? (
         <TournamentTvBoardSlide slide={slide} />

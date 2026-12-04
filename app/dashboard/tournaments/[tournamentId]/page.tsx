@@ -80,6 +80,48 @@ export default async function TournamentDetailPage({ params }: TournamentDetailP
         </div>
       </div>
 
+      {/* Owner request (2026-12-04): "i want the scoresheet bigger with
+          (for court assignments) … so when people aside from me will use
+          the system they can see it right away." The first thing on the
+          page: one big button per category that has matchups, straight
+          to its Scoresheet (where courts are assigned and matches are
+          called on the TV). */}
+      <section className="border-primary/40 bg-primary/5 flex flex-col gap-3 rounded-xl border-2 p-5">
+        <div>
+          <h2 className="text-xl font-semibold">Court assignments</h2>
+          <p className="text-muted-foreground text-sm">
+            Open a category&apos;s scoresheet to put matches on Court 1, 2 or 3, line up who is
+            next, and call them on the TV.
+          </p>
+        </div>
+        {tournament.categories.some((category) => category._count.matches > 0) ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {tournament.categories
+              .filter((category) => category._count.matches > 0)
+              .map((category) => (
+                <Link
+                  key={category.id}
+                  href={`/dashboard/tournaments/${tournamentId}/categories/${category.id}/scoresheet`}
+                  target="_blank"
+                  className={buttonVariants({
+                    size: "lg",
+                    className:
+                      "h-auto min-h-14 justify-between gap-3 px-4 py-3 text-left text-base whitespace-normal",
+                  })}
+                >
+                  <span>{category.name}</span>
+                  <span aria-hidden="true">↗</span>
+                </Link>
+              ))}
+          </div>
+        ) : (
+          <p className="text-sm">
+            No matchups yet. Open a category below and create its brackets and matchups first; its
+            button will then appear here.
+          </p>
+        )}
+      </section>
+
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-medium">Status</h2>
         <TournamentStatusActions tournamentId={tournament.id} currentStatus={tournament.status} />
