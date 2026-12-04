@@ -25,6 +25,32 @@ export interface TimingOptions {
   minutesPerMatch: number;
   // How many matches run at the same time (the venue has 3 courts).
   courtCount: number;
+  // A daily stretch with no matches (lunch). Null/undefined: none.
+  dayBreak?: DayBreak | null;
+}
+
+// Minutes of the day, in the server's own time — which is venue time
+// (lib/env.ts).
+export interface DayBreak {
+  startMinutes: number;
+  endMinutes: number;
+}
+
+// Owner request (2026-12-05): "include lunch break at 12-1pm." A match
+// that would be played during the break — starting inside it, or
+// starting before it and still running when it begins — starts when the
+// break ends instead.
+export function afterBreak(start: Date, durationMs: number, dayBreak?: DayBreak | null): Date {
+  if (!dayBreak) {
+    return start;
+  }
+  const dayStart = new Date(start);
+  dayStart.setHours(0, 0, 0, 0);
+  const breakStart = dayStart.getTime() + dayBreak.startMinutes * 60_000;
+  const breakEnd = dayStart.getTime() + dayBreak.endMinutes * 60_000;
+  return start.getTime() < breakEnd && start.getTime() + durationMs > breakStart
+    ? new Date(breakEnd)
+    : start;
 }
 
 export interface PlannedTime {
@@ -64,9 +90,11 @@ export function planMatchTimes(matches: TimingMatch[], options: TimingOptions): 
   const remaining = orderForTiming(matches);
   const planned: PlannedTime[] = [];
 
-  for (let slot = 0; remaining.length > 0; slot += 1) {
+  let cursor = options.startAt;
+  while (remaining.length > 0) {
     const busyTeams = new Set<string>();
-    const scheduledAt = new Date(options.startAt.getTime() + slot * slotMs);
+    const scheduledAt = afterBreak(cursor, slotMs, options.dayBreak);
+    cursor = new Date(scheduledAt.getTime() + slotMs);
     let filled = 0;
 
     for (let index = 0; index < remaining.length && filled < options.courtCount;) {

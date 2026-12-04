@@ -14,6 +14,7 @@ import {
 } from "@/actions/umpire.actions";
 import { FullscreenButton } from "@/features/umpire/components/fullscreen-button";
 import { CoinToss } from "@/features/umpire/components/coin-toss";
+import { WarmUpTimer } from "@/features/umpire/components/warm-up-timer";
 import { formatTimeoutLength } from "@/services/tournaments/match-settings";
 import { matchRoundLabel, teamName } from "@/features/umpire/lib/match-label";
 import type {
@@ -263,6 +264,8 @@ function GameSetup({
           />
         </>
       ) : null}
+
+      {withFormat ? <WarmUpTimer /> : null}
 
       {withFormat ? <CoinToss teams={[teamName(view.teams[0]), teamName(view.teams[1])]} /> : null}
 

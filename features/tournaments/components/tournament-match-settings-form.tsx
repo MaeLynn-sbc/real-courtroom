@@ -150,6 +150,34 @@ export function TournamentMatchSettingsForm({
             }
           />
         </div>
+        {/* Owner request (2026-12-05): a lunch break. Both boxes empty =
+            no break. Applied the next time match times are set. */}
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="settings-break-start">Break from (lunch)</Label>
+          <Input
+            id="settings-break-start"
+            type="time"
+            className="w-32"
+            disabled={isPending}
+            value={draft.breakStart ?? ""}
+            onChange={(event) =>
+              setDraft((current) => ({ ...current, breakStart: event.target.value || null }))
+            }
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="settings-break-end">Break until</Label>
+          <Input
+            id="settings-break-end"
+            type="time"
+            className="w-32"
+            disabled={isPending}
+            value={draft.breakEnd ?? ""}
+            onChange={(event) =>
+              setDraft((current) => ({ ...current, breakEnd: event.target.value || null }))
+            }
+          />
+        </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="settings-timeout-length">Timeout length</Label>
           <select

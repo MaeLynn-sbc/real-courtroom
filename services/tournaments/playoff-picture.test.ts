@@ -159,6 +159,24 @@ describe("playoffTimes", () => {
     expect(times.later.map(at)).toEqual(["04:40", "04:40"]);
   });
 
+  it("waits for the end of the lunch break, and the later rounds follow", () => {
+    const picture = playoffPicture([
+      ...pool("A", [20, 6, -2, -24]),
+      ...pool("B", [15, 8, -9, -14]),
+      ...pool("C", [10, 4, -5, -9]),
+    ])!;
+    // Last bracket match 11:40; lunch 12:00-13:00 (local time).
+    const lastLocal = new Date(2026, 11, 5, 11, 40);
+    const clock = (date: Date | null) =>
+      date ? `${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}` : null;
+    const times = playoffTimes(picture, lastLocal, 20, 3, {
+      startMinutes: 12 * 60,
+      endMinutes: 13 * 60,
+    });
+    expect(times.pairings.map(clock)).toEqual(["13:00", "13:00", "13:00", "13:20"]);
+    expect(times.later.map(clock)).toEqual(["13:40", "13:40", "14:00", "14:00"]);
+  });
+
   it("gives no times while the bracket matches have none", () => {
     const picture = playoffPicture([
       ...pool("A", [10, 5, -5, -10]),

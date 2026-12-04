@@ -31,6 +31,14 @@ export interface TournamentMatchSettings {
   timeoutSeconds: number;
   /** Timeouts each team gets per game. */
   timeoutsPerGame: number;
+  /**
+   * Owner request (2026-12-05): "i think we need to include lunch break
+   * at 12-1pm." A daily stretch with no matches, as "HH:MM" venue time
+   * (24-hour). Both null = no break. Match times and the knockout
+   * estimates skip over it.
+   */
+  breakStart: string | null;
+  breakEnd: string | null;
   formats: Record<SettingsStage, StageFormat>;
 }
 
@@ -49,6 +57,8 @@ export const DEFAULT_MATCH_SETTINGS: TournamentMatchSettings = {
   minutesPerMatch: 20,
   timeoutSeconds: 60,
   timeoutsPerGame: 2,
+  breakStart: null,
+  breakEnd: null,
   formats: {
     pool: format(11),
     quarterfinal: format(11),
@@ -77,6 +87,35 @@ function parseFormat(value: unknown, fallback: StageFormat): StageFormat {
   };
 }
 
+function clockMinutes(value: unknown): number | null {
+  if (typeof value !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+    return null;
+  }
+  return Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+}
+
+// A break needs both ends, the end after the start; anything else is
+// "no break" rather than a half-set one.
+function parseBreak(
+  start: unknown,
+  end: unknown,
+): { breakStart: string | null; breakEnd: string | null } {
+  const from = clockMinutes(start);
+  const to = clockMinutes(end);
+  return from !== null && to !== null && to > from
+    ? { breakStart: start as string, breakEnd: end as string }
+    : { breakStart: null, breakEnd: null };
+}
+
+/** The daily break as minutes of the day, for the timing functions; null when there is none. */
+export function dayBreakOf(
+  settings: Pick<TournamentMatchSettings, "breakStart" | "breakEnd">,
+): { startMinutes: number; endMinutes: number } | null {
+  const from = clockMinutes(settings.breakStart);
+  const to = clockMinutes(settings.breakEnd);
+  return from !== null && to !== null && to > from ? { startMinutes: from, endMinutes: to } : null;
+}
+
 /** Anything in, valid settings out — unknown or out-of-range values fall back to the default. */
 export function parseMatchSettings(value: unknown): TournamentMatchSettings {
   const raw = (
@@ -91,6 +130,7 @@ export function parseMatchSettings(value: unknown): TournamentMatchSettings {
     minutesPerMatch: intInRange(raw.minutesPerMatch, 5, 180, defaults.minutesPerMatch),
     timeoutSeconds: intInRange(raw.timeoutSeconds, 15, 300, defaults.timeoutSeconds),
     timeoutsPerGame: intInRange(raw.timeoutsPerGame, 0, 5, defaults.timeoutsPerGame),
+    ...parseBreak(raw.breakStart, raw.breakEnd),
     formats: Object.fromEntries(
       SETTINGS_STAGES.map((stage) => [
         stage,

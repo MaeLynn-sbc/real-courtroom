@@ -4,7 +4,7 @@ import { courtService } from "@/services/court/court.service";
 import { STAGE_LABELS } from "@/lib/match-stage";
 import { formatTeamPoolNumber } from "@/services/tournaments/bracket-generator";
 import { standingsService } from "@/services/tournaments/standings.service";
-import { parseMatchSettings } from "@/services/tournaments/match-settings";
+import { dayBreakOf, parseMatchSettings } from "@/services/tournaments/match-settings";
 import {
   categoryRules,
   playoffPicture,
@@ -667,6 +667,7 @@ export class TournamentDisplayService {
             lastBracketStart,
             parseMatchSettings(category.tournament.matchSettings).minutesPerMatch,
             PLAYOFF_COURTS,
+            dayBreakOf(parseMatchSettings(category.tournament.matchSettings)),
           )
         : null;
       const playoff: TournamentDisplayPlayoff | null =

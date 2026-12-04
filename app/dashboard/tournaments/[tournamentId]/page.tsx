@@ -16,7 +16,7 @@ import { TournamentUmpireCodeForm } from "@/features/tournaments/components/tour
 import { TournamentStatusActions } from "@/features/tournaments/components/tournament-status-actions";
 import { TournamentStatusBadge } from "@/features/tournaments/components/tournament-status-badge";
 import { courtService } from "@/services/court/court.service";
-import { parseMatchSettings } from "@/services/tournaments/match-settings";
+import { dayBreakOf, parseMatchSettings } from "@/services/tournaments/match-settings";
 import { matchTimingService } from "@/services/tournaments/match-timing.service";
 import { playoffPicture, playoffTimes } from "@/services/tournaments/playoff-picture";
 import { standingsService } from "@/services/tournaments/standings.service";
@@ -92,6 +92,7 @@ export default async function TournamentDetailPage({ params }: TournamentDetailP
           lastStart,
           matchSettings.minutesPerMatch,
           Math.max(1, courts.length),
+          dayBreakOf(matchSettings),
         );
         const clock = (time: Date | null) => (time ? playoffClockFormatter.format(time) : "—");
         playoffRowsByCategory.set(category.id, [

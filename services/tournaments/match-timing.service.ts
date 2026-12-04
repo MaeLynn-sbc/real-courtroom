@@ -1,3 +1,4 @@
+import { dayBreakOf, parseMatchSettings } from "@/services/tournaments/match-settings";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import {
@@ -120,9 +121,19 @@ export class MatchTimingService {
       },
     });
 
+    // The tournament's daily break (lunch), unless the caller set one.
+    const tournament = await prisma.tournament.findUnique({
+      where: { id: tournamentId },
+      select: { matchSettings: true },
+    });
+    const dayBreak =
+      options.dayBreak === undefined
+        ? dayBreakOf(parseMatchSettings(tournament?.matchSettings))
+        : options.dayBreak;
+
     const plan = planMatchTimes(
       matches.map((match) => ({ ...match, categoryId: match.tournamentCategoryId })),
-      options,
+      { ...options, dayBreak },
     );
 
     await prisma.$transaction(

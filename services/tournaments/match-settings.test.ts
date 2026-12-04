@@ -1,5 +1,6 @@
 import {
   DEFAULT_MATCH_SETTINGS,
+  dayBreakOf,
   formatTimeoutLength,
   parseMatchSettings,
   settingsStageFor,
@@ -51,5 +52,23 @@ describe("formatTimeoutLength", () => {
     expect(formatTimeoutLength(120)).toBe("2 minutes");
     expect(formatTimeoutLength(30)).toBe("30 seconds");
     expect(formatTimeoutLength(90)).toBe("1:30 minutes");
+  });
+});
+
+describe("the daily break", () => {
+  it("is kept only when both ends are valid and in order", () => {
+    const set = parseMatchSettings({ breakStart: "12:00", breakEnd: "13:00" });
+    expect([set.breakStart, set.breakEnd]).toEqual(["12:00", "13:00"]);
+    expect(dayBreakOf(set)).toEqual({ startMinutes: 720, endMinutes: 780 });
+    for (const bad of [
+      { breakStart: "12:00" },
+      { breakStart: "13:00", breakEnd: "12:00" },
+      { breakStart: "noon", breakEnd: "13:00" },
+      {},
+    ]) {
+      const parsed = parseMatchSettings(bad);
+      expect([parsed.breakStart, parsed.breakEnd]).toEqual([null, null]);
+      expect(dayBreakOf(parsed)).toBeNull();
+    }
   });
 });

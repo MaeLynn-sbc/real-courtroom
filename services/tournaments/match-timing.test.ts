@@ -1,4 +1,4 @@
-import { planMatchTimes, type TimingMatch } from "@/services/tournaments/match-timing";
+import { afterBreak, planMatchTimes, type TimingMatch } from "@/services/tournaments/match-timing";
 
 const START = new Date("2026-12-12T08:00:00+08:00");
 
@@ -71,5 +71,43 @@ describe("planMatchTimes", () => {
 
   it("returns nothing for no matches", () => {
     expect(planMatchTimes([], { startAt: START, minutesPerMatch: 20, courtCount: 3 })).toEqual([]);
+  });
+});
+
+describe("a daily break", () => {
+  // Local-time dates: the break is in the server's own (venue) time.
+  const at = (hour: number, minute: number) => new Date(2026, 11, 5, hour, minute, 0, 0);
+  const clock = (date: Date) =>
+    `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  const lunch = { startMinutes: 12 * 60, endMinutes: 13 * 60 };
+  const TWENTY = 20 * 60_000;
+
+  it("moves a match that would be played during the break to its end", () => {
+    expect(clock(afterBreak(at(11, 40), TWENTY, lunch))).toBe("11:40"); // ends as lunch starts
+    expect(clock(afterBreak(at(11, 50), TWENTY, lunch))).toBe("13:00"); // would run into lunch
+    expect(clock(afterBreak(at(12, 0), TWENTY, lunch))).toBe("13:00");
+    expect(clock(afterBreak(at(12, 40), TWENTY, lunch))).toBe("13:00");
+    expect(clock(afterBreak(at(13, 0), TWENTY, lunch))).toBe("13:00");
+    expect(clock(afterBreak(at(12, 0), TWENTY, null))).toBe("12:00");
+  });
+
+  it("is skipped by the schedule, which carries on after it", () => {
+    // 5 single-court matches from 11:20: two before lunch, three after.
+    const matches = ["a", "b", "c", "d", "e"].map((id, index) =>
+      match(id, `t${index}x`, `t${index}y`, { bracketPosition: index }),
+    );
+    const plan = planMatchTimes(matches, {
+      startAt: at(11, 20),
+      minutesPerMatch: 20,
+      courtCount: 1,
+      dayBreak: lunch,
+    });
+    expect(plan.map((entry) => clock(entry.scheduledAt))).toEqual([
+      "11:20",
+      "11:40",
+      "13:00",
+      "13:20",
+      "13:40",
+    ]);
   });
 });

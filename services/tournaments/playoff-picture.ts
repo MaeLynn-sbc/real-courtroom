@@ -1,5 +1,6 @@
 import type { RoundRobinStandingRow } from "@/services/tournaments/standings-calculator";
 import type { StageFormat } from "@/services/tournaments/match-settings";
+import { afterBreak, type DayBreak } from "@/services/tournaments/match-timing";
 import { calculateWildcardRace, wildcardSpots } from "@/services/tournaments/wildcards";
 
 // Owner request (2026-12-04): "indicate if its round robin or what do u
@@ -221,6 +222,9 @@ export function playoffTimes(
   lastBracketStart: Date | null,
   minutesPerMatch: number,
   courtCount: number,
+  // The daily break (lunch): a round that would fall in it waits for
+  // its end, and the later rounds follow.
+  dayBreak?: DayBreak | null,
 ): PlayoffTimes {
   if (!lastBracketStart) {
     return {
@@ -230,18 +234,28 @@ export function playoffTimes(
   }
   const slotMs = minutesPerMatch * 60_000;
   const courts = Math.max(1, courtCount);
-  const first = lastBracketStart.getTime() + slotMs;
-  const pairings = picture.pairings.map(
-    (_, index) => new Date(first + Math.floor(index / courts) * slotMs),
-  );
-  const cursor = first + Math.ceil(picture.pairings.length / courts) * slotMs;
-  const hasSemifinalLines = picture.later.some((line) => line.startsWith("Semifinal"));
-  const later = picture.later.map((line) => {
-    if (line.startsWith("Semifinal")) {
-      return new Date(cursor);
+  // One slot after another, each stepping over the break if it must.
+  let cursor = lastBracketStart;
+  const nextSlot = () => {
+    cursor = afterBreak(new Date(cursor.getTime() + slotMs), slotMs, dayBreak);
+    return cursor;
+  };
+
+  const pairings: Date[] = [];
+  let slot = nextSlot();
+  picture.pairings.forEach((_, index) => {
+    if (index > 0 && index % courts === 0) {
+      slot = nextSlot();
     }
-    return new Date(cursor + (hasSemifinalLines ? slotMs : 0));
+    pairings.push(slot);
   });
+
+  const semifinalLines = picture.later.filter((line) => line.startsWith("Semifinal"));
+  const semifinalSlot = semifinalLines.length > 0 ? nextSlot() : null;
+  const medalSlot = nextSlot();
+  const later = picture.later.map((line) =>
+    line.startsWith("Semifinal") && semifinalSlot ? semifinalSlot : medalSlot,
+  );
   return { pairings, later };
 }
 
