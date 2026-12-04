@@ -200,6 +200,36 @@ export function TournamentTvDisplayClient({
   // a team called to a court needs no jump back to see it.
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollCopyRef = useRef<HTMLDivElement>(null);
+  // Owner report (2026-12-05): "why is the latest results keep on
+  // repeating in the display." With little to show (every category
+  // switched off the TV left only Latest results), the second copy that
+  // makes the loop seamless sat right under the first, so the same four
+  // results were on screen twice, scrolling round and round. The second
+  // copy is only drawn — and the panel only scrolls — when one copy is
+  // taller than the panel. Otherwise the content just sits still.
+  const scrollFirstRef = useRef<HTMLDivElement>(null);
+  const [scrollNeedsLoop, setScrollNeedsLoop] = useState(false);
+  useEffect(() => {
+    if (layout !== "scroll") {
+      return;
+    }
+    const measure = () => {
+      const panel = scrollRef.current;
+      const first = scrollFirstRef.current;
+      const needs = !!panel && !!first && first.offsetHeight > panel.clientHeight;
+      setScrollNeedsLoop(needs);
+      if (!needs && panel) {
+        panel.scrollTop = 0;
+      }
+    };
+    measure();
+    const id = window.setInterval(measure, 2_000);
+    window.addEventListener("resize", measure);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("resize", measure);
+    };
+  }, [layout]);
   const scrollPausedRef = useRef(false);
   useEffect(() => {
     scrollPausedRef.current = flashingResultId !== null;
@@ -611,10 +641,10 @@ export function TournamentTvDisplayClient({
               {/* Drawn twice so the scroll can loop without a visible jump
                 (see the scroll effect). The second copy is a picture of
                 the first for sighted viewers only. */}
-              {(slides.length > 1 ? [0, 1] : []).map((copy) => (
+              {(slides.length > 1 ? (scrollNeedsLoop ? [0, 1] : [0]) : []).map((copy) => (
                 <div
                   key={copy}
-                  ref={copy === 1 ? scrollCopyRef : undefined}
+                  ref={copy === 1 ? scrollCopyRef : scrollFirstRef}
                   aria-hidden={copy === 1}
                   className="flex flex-col gap-10 pb-10"
                 >
