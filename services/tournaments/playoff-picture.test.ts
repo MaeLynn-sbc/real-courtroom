@@ -71,7 +71,7 @@ describe("playoffPicture", () => {
     // Quarterfinal B and C3 to Quarterfinal A.
     expect(names(picture!)).toEqual(["A1 v C3", "B1 v A3", "C1 v A2", "B2 v C2"]);
     expect(picture!.pairings[0].team2.via).toBe("Wildcard (3rd in Bracket C)");
-    expect(picture!.pairings[0].slot).toBe("1st in Bracket A v a wildcard");
+    expect(picture!.pairings[0].slot).toBe("1st in Bracket A v Wildcard 1");
     expect(picture!.pairings[2].slot).toBe("1st in Bracket C v 2nd in Bracket A");
     expect(picture!.later[0]).toBe(
       "Semifinal 1: winner of Quarterfinal A v winner of Quarterfinal D",
@@ -115,7 +115,7 @@ describe("categoryRules", () => {
       "Top 2 of each bracket (6 teams) plus 2 wildcards go to the quarterfinals — 8 teams.",
     );
     expect(text).toContain("winner of Quarterfinal A v winner of Quarterfinal D");
-    expect(text).toContain("Quarterfinal A: 1st in Bracket A v a wildcard");
+    expect(text).toContain("Quarterfinal A: 1st in Bracket A v Wildcard 1");
     expect(text).toContain("a wildcard never meets the winner of its own bracket");
     expect(text).toContain("1 game to 11, win by 1");
   });

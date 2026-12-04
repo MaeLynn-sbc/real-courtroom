@@ -20,8 +20,11 @@ import { calculateWildcardRace, wildcardSpots } from "@/services/tournaments/wil
 //     Owner (2026-12-04): "i think we only need seed 1 and 2. coz we
 //     will only get 8 teams for the quarterfinals" — so no overall
 //     seeding 1-8; the chart is fixed by bracket letter and place:
-//       QF A: 1st A v a wildcard     QF C: 1st C v 2nd A
-//       QF B: 1st B v a wildcard     QF D: 2nd B v 2nd C
+//       QF A: 1st A v Wildcard 1     QF C: 1st C v 2nd A
+//       QF B: 1st B v Wildcard 2     QF D: 2nd B v 2nd C
+//     (owner, 2026-12-05: "can it be wildcard 1 and wildcard 2?" — the
+//     names say which quarterfinal a wildcard plays in, not which of
+//     the two had the better record.)
 //       SF 1: winner A v winner D  ·  SF 2: winner B v winner C
 //     Which wildcard goes where: a wildcard never meets the winner of
 //     its own bracket. The two wildcards come from two different
@@ -171,13 +174,13 @@ export function playoffPicture(rows: RoundRobinStandingRow[]): PlayoffPicture | 
     pairings: [
       {
         label: "Quarterfinal A",
-        slot: `1st in Bracket ${la} v a wildcard`,
+        slot: `1st in Bracket ${la} v Wildcard 1`,
         team1: first(a[0], 1),
         team2: wildcard(meetsFirstA, 2),
       },
       {
         label: "Quarterfinal B",
-        slot: `1st in Bracket ${lb} v a wildcard`,
+        slot: `1st in Bracket ${lb} v Wildcard 2`,
         team1: first(b[0], 3),
         team2: wildcard(meetsFirstB, 4),
       },
@@ -301,10 +304,10 @@ export function categoryRules({ poolCount, formats }: CategoryRulesInput): strin
     }
     if (poolCount === 3) {
       lines.push(
-        "Quarterfinal A: 1st in Bracket A v a wildcard. Quarterfinal B: 1st in Bracket B v a wildcard. Quarterfinal C: 1st in Bracket C v 2nd in Bracket A. Quarterfinal D: 2nd in Bracket B v 2nd in Bracket C.",
+        "Quarterfinal A: 1st in Bracket A v Wildcard 1. Quarterfinal B: 1st in Bracket B v Wildcard 2. Quarterfinal C: 1st in Bracket C v 2nd in Bracket A. Quarterfinal D: 2nd in Bracket B v 2nd in Bracket C.",
       );
       lines.push(
-        "Which wildcard plays whom: a wildcard never meets the winner of its own bracket. A wildcard from Bracket A plays 1st in Bracket B; the other wildcard plays the remaining bracket winner.",
+        "Which wildcard is 1 and which is 2: a wildcard never meets the winner of its own bracket. A wildcard from Bracket A is Wildcard 2 and one from Bracket B is Wildcard 1; the other wildcard takes the place that is left.",
       );
       lines.push(
         "Semifinal 1: winner of Quarterfinal A v winner of Quarterfinal D. Semifinal 2: winner of Quarterfinal B v winner of Quarterfinal C.",
