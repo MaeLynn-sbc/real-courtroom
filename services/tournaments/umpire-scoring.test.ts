@@ -2,6 +2,7 @@ import {
   applyEvent,
   endChangeDue,
   endsJustSwitched,
+  scoreCallWords,
   eventError,
   gameScores,
   nextGameDefaults,
@@ -301,5 +302,15 @@ describe("serverDots", () => {
   it("is always one dot in singles", () => {
     expect(serverDots(false, 1)).toBe("●");
     expect(serverDots(false, 2)).toBe("●");
+  });
+});
+
+describe("scoreCallWords", () => {
+  it("spells the call the way it is said: server's score, receiver's score, server number", () => {
+    expect(scoreCallWords(DOUBLES, replay(DOUBLES, [START]))).toBe("zero – zero – two");
+    // Team 0 scores once, then loses the serve; team 1's first server is up.
+    const state = replay(DOUBLES, [START, ...rallies(0, 1)]);
+    expect(scoreCall(DOUBLES, state)).toBe("0-1-1");
+    expect(scoreCallWords(DOUBLES, state)).toBe("zero – one – one");
   });
 });

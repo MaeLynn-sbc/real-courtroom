@@ -29,6 +29,7 @@ import {
   replay,
   rightCourtPlayer,
   scoreCall,
+  scoreCallWords,
   serverDots,
   timeoutDurationMs,
   type LiveMatchRecord,
@@ -60,6 +61,21 @@ const OUTCOME_LABEL = {
   SECOND_SERVER: "2nd server",
   SIDE_OUT: "Side out",
 } as const;
+
+type RallyCall = "POINT" | "SECOND_SERVER" | "SIDE_OUT";
+const CALLOUT_MS = 1400;
+const CALLOUT_LABEL: Record<RallyCall, string> = {
+  POINT: "Point",
+  SECOND_SERVER: "Second server",
+  SIDE_OUT: "Side out",
+};
+// Point in the serving green; a change of server or side in the red used
+// for "something changed, look up".
+const CALLOUT_STYLE: Record<RallyCall, string> = {
+  POINT: "bg-green text-navy-900",
+  SECOND_SERVER: "bg-bone text-navy-900",
+  SIDE_OUT: "bg-coral text-navy-900",
+};
 
 function newOpId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -182,7 +198,6 @@ function GameSetup({
     defaults.firstServers,
   );
   const [leftTeam, setLeftTeam] = useState<TeamIndex>(defaults.leftTeam);
-
   const teamOptions = ([0, 1] as const).map((index) => ({
     value: index,
     label: teamName(view.teams[index]),
@@ -202,6 +217,16 @@ function GameSetup({
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Courts are the desk's call (owner, 2026-12-04: "no need for
+          umpire to assign the court. only the admin"). The umpire is only
+          told when none is set, because /tourtv can't show a live match
+          in a court box until the desk assigns one. */}
+      {withFormat && !view.courtName ? (
+        <p className="border-coral text-bone rounded-xl border px-4 py-3 text-sm">
+          <strong>No court assigned yet.</strong> You can start scoring, but ask the desk to assign
+          this match to a court so it shows on the TV.
+        </p>
+      ) : null}
       {withFormat ? (
         <>
           <Choice
@@ -618,6 +643,17 @@ export function UmpireScorer({ initialView }: { initialView: UmpireMatchView }) 
   const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<"none" | "correct" | "more" | "forfeit" | "cancel">("none");
+  // Owner request (2026-12-04): a flash after each rally saying what just
+  // happened — "Point", "Second server", "Side out" — so the umpire has
+  // the call in front of them. Goes away by itself; never blocks a tap.
+  const [callout, setCallout] = useState<{ key: number; outcome: RallyCall } | null>(null);
+  useEffect(() => {
+    if (!callout) {
+      return;
+    }
+    const id = window.setTimeout(() => setCallout(null), CALLOUT_MS);
+    return () => window.clearTimeout(id);
+  }, [callout]);
 
   const recordRef = useRef(record);
   const revRef = useRef(initialView.rev);
@@ -695,6 +731,7 @@ export function UmpireScorer({ initialView }: { initialView: UmpireMatchView }) 
       }
       let events: UmpireEvent[];
       if (op.kind === "undo") {
+        setCallout(null);
         if (current.events.length <= 1) {
           toast.message("Nothing to undo. To start over, use More → Cancel scoring.");
           return;
@@ -708,6 +745,12 @@ export function UmpireScorer({ initialView }: { initialView: UmpireMatchView }) 
           return;
         }
         events = [...current.events, op.event];
+        if (op.event.type === "RALLY") {
+          const outcome = rallyOutcome(current.config, state, op.event.winner);
+          // A point that ends the game has its own screen.
+          const after = replay(current.config, events);
+          setCallout(after.phase === "playing" ? { key: Date.now(), outcome } : null);
+        }
       }
       const next: LiveMatchRecord = { ...current, events };
       recordRef.current = next;
@@ -1025,6 +1068,14 @@ export function UmpireScorer({ initialView }: { initialView: UmpireMatchView }) 
         >
           {scoreCall(config, state)}
         </p>
+        {/* What to say before the serve, spelled out, with a reminder of
+            what the three numbers mean. */}
+        <p className="text-bone mt-1 text-base font-semibold landscape:mt-0">
+          <span className="text-slate font-normal">Call: </span>“{scoreCallWords(config, state)}”
+        </p>
+        <p className="font-jetbrains text-slate text-[10px] tracking-[0.08em] uppercase landscape:hidden">
+          {config.doubles ? "Server · Receiver · Server no." : "Server · Receiver"}
+        </p>
         <p className="text-slate mt-1 text-sm landscape:mt-0">
           {serverName} serving from the{" "}
           {(
@@ -1076,6 +1127,20 @@ export function UmpireScorer({ initialView }: { initialView: UmpireMatchView }) 
           More
         </button>
       </div>
+
+      {callout ? (
+        <div
+          key={callout.key}
+          role="status"
+          className="pointer-events-none fixed inset-x-0 top-[38%] z-30 flex justify-center px-6"
+        >
+          <span
+            className={`font-display rounded-2xl px-8 py-4 text-center text-5xl leading-none font-extrabold uppercase shadow-2xl ${CALLOUT_STYLE[callout.outcome]}`}
+          >
+            {CALLOUT_LABEL[callout.outcome]}
+          </span>
+        </div>
+      ) : null}
 
       {timeoutEndsLocal !== null && state.activeTimeout ? (
         <TimeoutOverlay

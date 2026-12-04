@@ -449,6 +449,13 @@ export function TournamentLiveClient({
               match={court.matches[0] ?? null}
             />
           ))}
+          {/* A match being scored that the desk never gave a court —
+              still live, so still shown. */}
+          {data.unscheduled
+            .filter((match) => match.status === "IN_PROGRESS")
+            .map((match) => (
+              <CourtCard key={match.id} courtName="Court not set" match={match} />
+            ))}
         </section>
 
         <section className="flex flex-col gap-3">

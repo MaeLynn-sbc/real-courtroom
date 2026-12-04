@@ -27,6 +27,10 @@ import type {
 // for the "any matches at all?" empty state, now that the data isn't
 // one flat array anymore (owner request, 2026-08-15: real per-court
 // queues, not just a single match per court).
+// Scroll layout: reading speed, and the pause at the very bottom.
+const TV_SCROLL_PX_PER_SECOND = 45;
+const TV_SCROLL_BOTTOM_HOLD_MS = 4_000;
+
 // How long a just-finished match's result takes over the screen.
 const RESULT_FLASH_MS = 12_000;
 
@@ -102,11 +106,17 @@ export function TournamentTvDisplayClient({
   announcementRepeatCount,
   announcementVoice,
   refreshIntervalSeconds,
+  layout = "slides",
 }: {
   initialData: TournamentDisplayData;
   announcementRepeatCount: number;
   announcementVoice: { name: string; lang: string } | null;
   refreshIntervalSeconds: number;
+  // "slides" (the default): the screen takes turns. "scroll": one long
+  // page that glides from top to bottom and returns to the top, like the
+  // phone page — owner request (2026-12-04), reached at /tourtv?view=scroll
+  // so the two can be compared on the real TV.
+  layout?: "slides" | "scroll";
 }) {
   const [data, setData] = useState(initialData);
   const [reconnecting, setReconnecting] = useState(false);
@@ -159,7 +169,7 @@ export function TournamentTvDisplayClient({
   const slideCount = slides.length;
   const slideKind = slide.kind;
   useEffect(() => {
-    if (slideCount <= 1) {
+    if (slideCount <= 1 || layout === "scroll") {
       return;
     }
     const id = setTimeout(
@@ -167,7 +177,49 @@ export function TournamentTvDisplayClient({
       slideKind === "courts" ? TV_COURTS_SLIDE_MS : TV_BOARD_SLIDE_MS,
     );
     return () => clearTimeout(id);
-  }, [slideCount, slideKind, slideIndex, slideTurn]);
+  }, [slideCount, slideKind, slideIndex, slideTurn, layout]);
+
+  // Scroll layout: hold on the courts, glide down at reading speed, hold
+  // at the bottom, return to the top. `slideTurn` changes when a team is
+  // called to a court, which sends the page straight back to the courts
+  // for a fresh hold — a called team must be able to see its court.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (layout !== "scroll") {
+      return;
+    }
+    const element = scrollRef.current;
+    if (!element) {
+      return;
+    }
+    element.scrollTop = 0;
+    let position = 0;
+    let holdUntil = performance.now() + TV_COURTS_SLIDE_MS;
+    let atBottomSince: number | null = null;
+    let last = performance.now();
+    const id = window.setInterval(() => {
+      const nowMs = performance.now();
+      const elapsed = nowMs - last;
+      last = nowMs;
+      const max = element.scrollHeight - element.clientHeight;
+      if (max <= 0 || nowMs < holdUntil) {
+        return;
+      }
+      if (position >= max) {
+        atBottomSince ??= nowMs;
+        if (nowMs - atBottomSince >= TV_SCROLL_BOTTOM_HOLD_MS) {
+          position = 0;
+          element.scrollTop = 0;
+          atBottomSince = null;
+          holdUntil = nowMs + TV_COURTS_SLIDE_MS;
+        }
+        return;
+      }
+      position = Math.min(max, position + (TV_SCROLL_PX_PER_SECOND * elapsed) / 1000);
+      element.scrollTop = position;
+    }, 40);
+    return () => window.clearInterval(id);
+  }, [layout, slideTurn]);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const mountedAtRef = useRef(Date.now());
@@ -494,7 +546,34 @@ export function TournamentTvDisplayClient({
           — a long list of who hasn't been called yet isn't useful to
           someone watching the venue screen, only who's on court or
           queued up next. */}
-      {slide.kind !== "courts" ? (
+      {layout === "scroll" ? (
+        <div
+          ref={scrollRef}
+          className="flex min-h-0 flex-1 [scrollbar-width:none] flex-col gap-10 overflow-y-auto"
+        >
+          {/* The first screenful is exactly the courts screen. */}
+          <div className="flex h-full shrink-0 flex-col gap-6">
+            <div className="flex min-h-0 flex-1 flex-col gap-4">
+              {data.courts.map((court) => (
+                <CourtCard
+                  key={court.courtName}
+                  courtName={court.courtName}
+                  matches={court.matches}
+                />
+              ))}
+            </div>
+            <NextUpRow staged={data.staged} unscheduled={data.unscheduled} />
+          </div>
+          {slides.map((entry, index) =>
+            entry.kind === "courts" ? null : (
+              <div key={index} className="flex shrink-0 flex-col">
+                <TournamentTvBoardSlide slide={entry} />
+              </div>
+            ),
+          )}
+          <div className="h-8 shrink-0" />
+        </div>
+      ) : slide.kind !== "courts" ? (
         <TournamentTvBoardSlide slide={slide} />
       ) : data.courts.length === 0 ? (
         <p className="text-slate text-lg">No matches right now.</p>
@@ -522,7 +601,7 @@ export function TournamentTvDisplayClient({
         </div>
       ) : null}
 
-      {slides.length > 1 ? (
+      {slides.length > 1 && layout === "slides" ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center gap-1.5">
           {slides.map((entry, index) => (
             <span

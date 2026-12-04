@@ -333,6 +333,53 @@ export function scoreCall(config: UmpireConfig, state: LiveState): string {
     : `${serving}-${receiving}`;
 }
 
+const NUMBER_WORDS = [
+  "zero",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+  "thirteen",
+  "fourteen",
+  "fifteen",
+  "sixteen",
+  "seventeen",
+  "eighteen",
+  "nineteen",
+  "twenty",
+];
+
+function numberWord(value: number): string {
+  if (value <= 20) {
+    return NUMBER_WORDS[value] ?? String(value);
+  }
+  if (value < 30) {
+    return `twenty-${NUMBER_WORDS[value - 20]}`;
+  }
+  return String(value);
+}
+
+/**
+ * The score call spelled out, as the umpire says it aloud before each
+ * serve: "zero – zero – two" (owner request, 2026-12-04: "a small detail
+ * for the umpire to call out"). Same order as scoreCall.
+ */
+export function scoreCallWords(config: UmpireConfig, state: LiveState): string {
+  const parts = [state.score[state.servingTeam], state.score[otherTeam(state.servingTeam)]];
+  if (config.doubles) {
+    parts.push(state.serverNumber);
+  }
+  return parts.map(numberWord).join(" – ");
+}
+
 /** What a rally won by `winner` will do — the label on the umpire's button. */
 export function rallyOutcome(
   config: UmpireConfig,

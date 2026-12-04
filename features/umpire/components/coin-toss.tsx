@@ -15,9 +15,8 @@ import type { TeamIndex } from "@/services/tournaments/umpire-scoring";
 // Owner request (2026-12-02): "the app will be used in the phone. i want
 // a 3d toss coin like same with other toss coin app. use a 1peso coin."
 // A real 3D coin (CSS 3D: two faces, a stacked edge for thickness) that
-// is thrown up, tumbles and lands. Heads is the portrait side and belongs
-// to the first team; tails is the flower side and belongs to the
-// second.
+// is thrown up, tumbles and lands. Heads is the Rizal side, tails the
+// flower side; the umpire sets which team has which.
 
 const FLIP_MS = 2200;
 const COIN_PX = 168;
@@ -54,7 +53,14 @@ function CoinFace({ side }: { side: "heads" | "tails" }) {
 
 export function CoinToss({ teams }: { teams: [string, string] }) {
   const [flipping, setFlipping] = useState(false);
-  const [winner, setWinner] = useState<TeamIndex | null>(null);
+  // How the coin landed: 0 = heads, 1 = tails.
+  const [landed, setLanded] = useState<0 | 1 | null>(null);
+  // Owner request (2026-12-04): the umpire decides who gets heads and who
+  // gets tails (a team calls it). Heads starts with the first team; the
+  // Swap button hands it to the other.
+  const [headsTeam, setHeadsTeam] = useState<TeamIndex>(0);
+  const sideTeams: [TeamIndex, TeamIndex] = [headsTeam, headsTeam === 0 ? 1 : 0];
+  const winner: TeamIndex | null = landed === null ? null : sideTeams[landed];
   // Total rotation so far, in degrees. Only ever grows, so every toss
   // spins forward. A multiple of 360 shows heads; +180 shows tails.
   const [angle, setAngle] = useState(0);
@@ -78,10 +84,10 @@ export function CoinToss({ teams }: { teams: [string, string] }) {
     // crypto, not Math.random — a toss nobody can argue was "due".
     const values = new Uint32Array(1);
     window.crypto.getRandomValues(values);
-    const result: TeamIndex = values[0] % 2 === 0 ? 0 : 1;
+    const result: 0 | 1 = values[0] % 2 === 0 ? 0 : 1;
 
     setFlipping(true);
-    setWinner(null);
+    setLanded(null);
     setAngle((current) => Math.ceil(current / 360) * 360 + 360 * 7 + (result === 1 ? 180 : 0));
 
     // The throw: up toward the viewer and back down, while the shadow
@@ -111,7 +117,7 @@ export function CoinToss({ teams }: { teams: [string, string] }) {
 
     timerRef.current = window.setTimeout(() => {
       setFlipping(false);
-      setWinner(result);
+      setLanded(result);
       window.navigator.vibrate?.(40);
     }, FLIP_MS);
   }
@@ -126,7 +132,7 @@ export function CoinToss({ teams }: { teams: [string, string] }) {
         type="button"
         onClick={toss}
         disabled={flipping}
-        aria-label={winner === null ? "Toss the coin" : "Toss the coin again"}
+        aria-label={landed === null ? "Toss the coin" : "Toss the coin again"}
         className="relative mt-16 flex flex-col items-center gap-3 rounded-full outline-none"
         style={{ perspective: 900, WebkitTapHighlightColor: "transparent" }}
       >
@@ -171,24 +177,34 @@ export function CoinToss({ teams }: { teams: [string, string] }) {
       </button>
 
       <div className="grid w-full grid-cols-2 gap-2 text-center text-sm">
-        {teams.map((team, index) => (
+        {sideTeams.map((team, side) => (
           <div
-            key={index}
+            key={side}
             className={`rounded-lg border px-2 py-2 ${
-              winner === index ? "border-green bg-green/10" : "border-line"
+              landed === side ? "border-green bg-green/10" : "border-line"
             }`}
           >
             <span className="font-jetbrains text-slate block text-[10px] font-bold tracking-[0.18em] uppercase">
-              {index === 0 ? "Heads · Rizal" : "Tails · flower"}
+              {side === 0 ? "Heads · Rizal" : "Tails · flower"}
             </span>
-            <span
-              className={`block font-semibold ${winner === index ? "text-green" : "text-bone"}`}
-            >
-              {team}
+            <span className={`block font-semibold ${landed === side ? "text-green" : "text-bone"}`}>
+              {teams[team]}
             </span>
           </div>
         ))}
       </div>
+      <button
+        type="button"
+        disabled={flipping}
+        onClick={() => {
+          setHeadsTeam((current) => (current === 0 ? 1 : 0));
+          // A toss made under the old call no longer stands.
+          setLanded(null);
+        }}
+        className="border-line text-bone min-h-11 w-full rounded-xl border px-4 text-sm font-semibold disabled:opacity-40"
+      >
+        ⇄ Swap heads and tails
+      </button>
 
       <p
         className="text-bone min-h-7 text-center text-lg font-bold"
@@ -199,11 +215,13 @@ export function CoinToss({ teams }: { teams: [string, string] }) {
           <span className="text-slate">Coin in the air…</span>
         ) : winner !== null ? (
           <>
-            {winner === 0 ? "Heads" : "Tails"} — <span className="text-green">{teams[winner]}</span>{" "}
+            {landed === 0 ? "Heads" : "Tails"} — <span className="text-green">{teams[winner]}</span>{" "}
             won the toss
           </>
         ) : (
-          <span className="text-slate text-sm font-normal">Tap the coin to toss. Optional.</span>
+          <span className="text-slate text-sm font-normal">
+            Set who has heads, then tap the coin. Optional.
+          </span>
         )}
       </p>
       {winner !== null && !flipping ? (

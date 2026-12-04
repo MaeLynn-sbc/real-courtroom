@@ -17,7 +17,14 @@ export const dynamic = "force-dynamic";
 // timer/countdown at all (see its own comment), matching the explicit
 // "no timer needed" ask. The Special Open Play display code is untouched
 // and still fully working, just no longer this route's render target.
-export default async function TourTvPage() {
+export default async function TourTvPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
+  // /tourtv?view=scroll — one long page that scrolls itself (owner
+  // request, 2026-12-04). Anything else is the usual turn-taking screen.
+  const layout = (await searchParams).view === "scroll" ? "scroll" : "slides";
   const [initialData, announcementRepeatCount, announcementVoice, refreshIntervalSeconds] =
     await Promise.all([
       tournamentDisplayService.getDisplayData(),
@@ -32,6 +39,7 @@ export default async function TourTvPage() {
       announcementRepeatCount={announcementRepeatCount}
       announcementVoice={announcementVoice}
       refreshIntervalSeconds={refreshIntervalSeconds}
+      layout={layout}
     />
   );
 }
