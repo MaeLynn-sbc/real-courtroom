@@ -110,7 +110,9 @@ describe("categoryRules", () => {
 
   it("explains three brackets, the wildcards and the road to the final", () => {
     const text = categoryRules({ poolCount: 3, formats }).join("\n");
-    expect(text).toContain("Bracket stage (round robin)");
+    expect(text).toContain(
+      "Elimination round: every team plays every other team in its bracket once",
+    );
     expect(text).toContain(
       "Top 2 of each bracket (6 teams) plus 2 wildcards go to the quarterfinals — 8 teams.",
     );

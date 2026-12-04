@@ -14,7 +14,7 @@ import { standingsService } from "@/services/tournaments/standings.service";
 import { tournamentService } from "@/services/tournaments/tournament.service";
 
 const FORMAT_LABELS: Record<string, string> = {
-  ROUND_ROBIN: "Round Robin",
+  ROUND_ROBIN: "Elimination round, then playoffs",
   SINGLE_ELIMINATION: "Single Elimination",
   DOUBLE_ELIMINATION: "Double Elimination",
   POOL_PLAY: "Pool Play",

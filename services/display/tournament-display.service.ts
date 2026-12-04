@@ -259,7 +259,7 @@ function servingOf(liveState: unknown): {
 }
 
 const PLAYOFF_STAGE_NAMES: Record<string, string> = {
-  ELIMINATION: "Elimination round",
+  ELIMINATION: "Knockout round",
   QUARTERFINAL: "Quarterfinal",
   SEMIFINAL: "Semifinal",
   BRONZE: "Battle for bronze",
@@ -277,9 +277,13 @@ export function matchStageLabel(
     return PLAYOFF_STAGE_NAMES[stage] ?? stage;
   }
   if (format === "ROUND_ROBIN") {
-    return poolLabel ? `Round robin · Bracket ${poolLabel}` : "Round robin";
+    // Owner (2026-12-05): "instead of round robin we will use
+    // elimination" — "elimination round" is what players here call the
+    // bracket stage. The rules text spells out that nobody is out after
+    // one loss.
+    return poolLabel ? `Elimination round · Bracket ${poolLabel}` : "Elimination round";
   }
-  return round ? `Elimination · Round ${round}` : "Elimination";
+  return round ? `Knockout · Round ${round}` : "Knockout";
 }
 
 type MatchTeam = {

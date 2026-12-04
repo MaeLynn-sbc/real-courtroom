@@ -4,7 +4,7 @@ import type { StagedGroupSlot } from "@/lib/generated/prisma/enums";
 import Link from "next/link";
 import { Megaphone, Printer } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import {
@@ -154,6 +154,24 @@ export function ScoresheetView({
   stageOptions,
 }: ScoresheetViewProps) {
   const { byTime, groups } = buildGroups(matches);
+  // Owner report (2026-12-05): "after choosing court 1, the court1 still
+  // appears in the second match." A choice only reaches the TV once Save
+  // is pressed, so until then the other rows had no way to know about
+  // it. Each row now reports what it has picked but not yet saved, and
+  // the other rows stop offering that court (or Next up / After that /
+  // Then box) straight away.
+  const [unsavedPicks, setUnsavedPicks] = useState<Record<string, string>>({});
+  const reportPick = useCallback((matchId: string, value: string | null) => {
+    setUnsavedPicks((current) => {
+      const next = { ...current };
+      if (value === null) {
+        delete next[matchId];
+      } else {
+        next[matchId] = value;
+      }
+      return next;
+    });
+  }, []);
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6 p-6">
@@ -206,6 +224,10 @@ export function ScoresheetView({
                       key={`${match.id}-${match.time}`}
                       showBracket={byTime}
                       defaultDate={defaultDate}
+                      pickedElsewhere={Object.entries(unsavedPicks)
+                        .filter(([matchId]) => matchId !== match.id)
+                        .map(([, value]) => value)}
+                      onPick={reportPick}
                       tournamentId={tournamentId}
                       categoryId={categoryId}
                       match={match}
@@ -251,6 +273,8 @@ function ScoresheetRow({
   match,
   showBracket,
   defaultDate,
+  pickedElsewhere,
+  onPick,
   courts,
   stageOptions,
 }: {
@@ -259,6 +283,9 @@ function ScoresheetRow({
   match: ScoresheetMatch;
   showBracket: boolean;
   defaultDate: string;
+  // Courts and staging boxes other rows have picked but not saved yet.
+  pickedElsewhere: string[];
+  onPick: (matchId: string, value: string | null) => void;
   courts: ScoresheetCourtOption[];
   stageOptions: ScoresheetStageOption[];
 }) {
@@ -273,13 +300,22 @@ function ScoresheetRow({
   // own current court always stays offered. Same treatment for a
   // staging slot already taken by another match ("next up and others
   // are not filtered out after using it").
+  // A row that goes away (its match started, or it moved to another time
+  // block) takes its unsaved choice with it, so it cannot keep a court
+  // hidden from the others.
+  useEffect(() => () => onPick(match.id, null), [match.id, onPick]);
+  const saved = match.courtId ?? match.stagedSlot ?? NO_COURT_VALUE;
+  const isDirty = selected !== saved;
   const availableCourts = courts.filter(
     (court) =>
-      court.occupiedByMatchId === null || court.occupiedByMatchId === match.id || court.inPlay,
+      (court.occupiedByMatchId === null || court.occupiedByMatchId === match.id || court.inPlay) &&
+      !pickedElsewhere.includes(court.id),
   );
   const isLocked = (court: ScoresheetCourtOption) => court.inPlay && court.id !== match.courtId;
   const availableStageOptions = stageOptions.filter(
-    (option) => option.occupiedByMatchId === null || option.occupiedByMatchId === match.id,
+    (option) =>
+      (option.occupiedByMatchId === null || option.occupiedByMatchId === match.id) &&
+      !pickedElsewhere.includes(option.value),
   );
   const isStageOption = stageOptions.some((option) => option.value === selected);
 
@@ -336,6 +372,7 @@ function ScoresheetRow({
         toast.error(result.error);
         return;
       }
+      onPick(match.id, null);
       toast.success(isStageOption ? "Match staged." : "Match scheduled.");
       router.refresh();
     });
@@ -386,7 +423,14 @@ function ScoresheetRow({
       <td className="py-2">
         <span className="hidden print:inline">{match.courtName ?? "—"}</span>
         <div className="flex flex-wrap items-center gap-1.5 print:hidden">
-          <Select value={selected} onValueChange={(value) => value && setSelected(value)}>
+          <Select
+            value={selected}
+            onValueChange={(value) => {
+              if (!value) return;
+              setSelected(value);
+              onPick(match.id, value === saved || value === NO_COURT_VALUE ? null : value);
+            }}
+          >
             <SelectTrigger className="h-8 w-32 text-xs">
               <SelectValue>{selectedLabel()}</SelectValue>
             </SelectTrigger>
@@ -405,15 +449,20 @@ function ScoresheetRow({
               ))}
             </SelectContent>
           </Select>
+          {/* Green while there is a choice waiting: nothing goes to the
+              TV until this is pressed. */}
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant={isDirty ? "default" : "outline"}
             disabled={isPending}
             onClick={handleSave}
           >
             Save
           </Button>
+          {isDirty ? (
+            <span className="text-xs font-medium text-amber-500">Not saved yet</span>
+          ) : null}
           <Button
             type="button"
             size="sm"

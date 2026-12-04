@@ -285,7 +285,7 @@ export function categoryRules({ poolCount, formats }: CategoryRulesInput): strin
   const lines: string[] = [];
   if (poolCount >= 2) {
     lines.push(
-      `Bracket stage (round robin): every team plays every other team in its bracket once — ${gameText(formats.pool)}.`,
+      `Elimination round: every team plays every other team in its bracket once — ${gameText(formats.pool)}. Nobody is out after one loss.`,
     );
     lines.push("Ranking in a bracket: most wins, then head-to-head, then point differential.");
     const direct = poolCount * DIRECT_PER_POOL;
@@ -321,12 +321,14 @@ export function categoryRules({ poolCount, formats }: CategoryRulesInput): strin
       "The semifinal winners play the battle for gold (final); the semifinal losers play the battle for bronze.",
     );
     lines.push(
-      `Knockout rounds are single elimination — the loser is out (semifinal losers still play for bronze).${
+      `From there it is knockout — the loser is out (semifinal losers still play for bronze).${
         size >= 8 ? ` Quarterfinals: ${gameText(formats.quarterfinal)}.` : ""
       } Semifinals: ${gameText(formats.semifinal)}. Bronze: ${gameText(formats.bronze)}. Gold: ${gameText(formats.final)}.`,
     );
   } else {
-    lines.push(`Round robin: every team plays every other team once — ${gameText(formats.pool)}.`);
+    lines.push(
+      `Elimination round: every team plays every other team once — ${gameText(formats.pool)}.`,
+    );
     lines.push("Ranking: most wins, then head-to-head, then point differential.");
   }
   return lines;
