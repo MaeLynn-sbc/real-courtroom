@@ -186,7 +186,12 @@ function CourtCard({
       </div>
       {match ? (
         <>
-          <span className="text-slate text-xs">{match.categoryLabel}</span>
+          <span className="text-slate text-xs">
+            {match.stageLabel ? (
+              <span className="text-green font-semibold">{match.stageLabel} · </span>
+            ) : null}
+            {match.categoryLabel}
+          </span>
           <TeamRows
             teams={[teamText(match.team1), teamText(match.team2)]}
             numbers={[match.team1.number, match.team2.number]}
@@ -209,7 +214,12 @@ function UpcomingCard({ match, label }: { match: TournamentDisplayMatch; label: 
         <Tag tone="muted">{label}</Tag>
         {timeOf(match.scheduledAt) ? <Tag tone="time">{timeOf(match.scheduledAt)}</Tag> : null}
       </div>
-      <span className="text-slate text-xs">{match.categoryLabel}</span>
+      <span className="text-slate text-xs">
+        {match.stageLabel ? (
+          <span className="text-green font-semibold">{match.stageLabel} · </span>
+        ) : null}
+        {match.categoryLabel}
+      </span>
       <TeamRows
         teams={[teamText(match.team1), teamText(match.team2)]}
         numbers={[match.team1.number, match.team2.number]}
@@ -347,6 +357,9 @@ function CategorySection({
             <div key={pairing.label} className="border-line border-t py-2">
               <p className="font-jetbrains text-green text-[10px] font-bold tracking-widest uppercase">
                 {pairing.label}
+                {pairing.time ? (
+                  <span className="text-slate"> · about {timeOf(pairing.time)}</span>
+                ) : null}
               </p>
               <p
                 className={
@@ -373,11 +386,19 @@ function CategorySection({
             </div>
           ))}
           <div className="border-line border-t pt-2">
-            {board.playoff.later.map((line) => (
-              <p key={line} className="text-slate text-[12px] leading-snug">
-                {line}
-              </p>
-            ))}
+            {board.playoff.later.map((line, lineIndex) => {
+              const time = board.playoff?.laterTimes?.[lineIndex] ?? null;
+              return (
+                <p key={line} className="text-slate py-0.5 text-[12px] leading-snug">
+                  {time ? (
+                    <span className="font-jetbrains text-green mr-1.5 font-bold">
+                      {timeOf(time)}
+                    </span>
+                  ) : null}
+                  {line}
+                </p>
+              );
+            })}
           </div>
         </div>
       ) : null}

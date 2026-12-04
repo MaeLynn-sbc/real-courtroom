@@ -1,5 +1,9 @@
 import { DEFAULT_MATCH_SETTINGS } from "@/services/tournaments/match-settings";
-import { categoryRules, playoffPicture } from "@/services/tournaments/playoff-picture";
+import {
+  categoryRules,
+  playoffPicture,
+  playoffTimes,
+} from "@/services/tournaments/playoff-picture";
 import type { RoundRobinStandingRow } from "@/services/tournaments/standings-calculator";
 
 function row(
@@ -125,5 +129,41 @@ describe("categoryRules", () => {
 
   it("keeps it short for a single group", () => {
     expect(categoryRules({ poolCount: 0, formats })).toHaveLength(2);
+  });
+});
+
+describe("playoffTimes", () => {
+  const last = new Date("2026-12-05T04:00:00.000Z"); // 12:00 PM venue time
+  const at = (date: Date | null) => date?.toISOString().slice(11, 16) ?? null;
+
+  it("carries three brackets on through quarterfinals, semifinals, bronze and gold", () => {
+    const picture = playoffPicture([
+      ...pool("A", [20, 6, -2, -24]),
+      ...pool("B", [15, 8, -9, -14]),
+      ...pool("C", [10, 4, -5, -9]),
+    ])!;
+    const times = playoffTimes(picture, last, 20, 3);
+    // Three quarterfinals at once, the fourth in the next slot.
+    expect(times.pairings.map(at)).toEqual(["04:20", "04:20", "04:20", "04:40"]);
+    // Semifinals together, then bronze and gold together.
+    expect(times.later.map(at)).toEqual(["05:00", "05:00", "05:20", "05:20"]);
+  });
+
+  it("goes straight to semifinals, then bronze and gold, for two brackets", () => {
+    const picture = playoffPicture([
+      ...pool("A", [10, 5, -5, -10]),
+      ...pool("B", [12, 3, -3, -12]),
+    ])!;
+    const times = playoffTimes(picture, last, 20, 3);
+    expect(times.pairings.map(at)).toEqual(["04:20", "04:20"]);
+    expect(times.later.map(at)).toEqual(["04:40", "04:40"]);
+  });
+
+  it("gives no times while the bracket matches have none", () => {
+    const picture = playoffPicture([
+      ...pool("A", [10, 5, -5, -10]),
+      ...pool("B", [12, 3, -3, -12]),
+    ])!;
+    expect(playoffTimes(picture, null, 20, 3).pairings).toEqual([null, null]);
   });
 });

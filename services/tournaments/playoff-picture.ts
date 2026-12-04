@@ -202,6 +202,49 @@ export function playoffPicture(rows: RoundRobinStandingRow[]): PlayoffPicture | 
   };
 }
 
+export interface PlayoffTimes {
+  /** One per pairing of the first knockout round, same order. */
+  pairings: (Date | null)[];
+  /** One per `later` line, same order. */
+  later: (Date | null)[];
+}
+
+// Owner request (2026-12-05): "in the sched can we continue until finals,
+// battle for gold" — estimated times for the knockout rounds, carried on
+// from the last bracket match: the first round fills the courts slot by
+// slot, the semifinals (when the first round was the quarterfinals) take
+// the next slot, then the battles for bronze and gold share the last.
+// Estimates like every other time here; all null when the bracket
+// matches have no times yet.
+export function playoffTimes(
+  picture: PlayoffPicture,
+  lastBracketStart: Date | null,
+  minutesPerMatch: number,
+  courtCount: number,
+): PlayoffTimes {
+  if (!lastBracketStart) {
+    return {
+      pairings: picture.pairings.map(() => null),
+      later: picture.later.map(() => null),
+    };
+  }
+  const slotMs = minutesPerMatch * 60_000;
+  const courts = Math.max(1, courtCount);
+  const first = lastBracketStart.getTime() + slotMs;
+  const pairings = picture.pairings.map(
+    (_, index) => new Date(first + Math.floor(index / courts) * slotMs),
+  );
+  const cursor = first + Math.ceil(picture.pairings.length / courts) * slotMs;
+  const hasSemifinalLines = picture.later.some((line) => line.startsWith("Semifinal"));
+  const later = picture.later.map((line) => {
+    if (line.startsWith("Semifinal")) {
+      return new Date(cursor);
+    }
+    return new Date(cursor + (hasSemifinalLines ? slotMs : 0));
+  });
+  return { pairings, later };
+}
+
 function gameText(format: StageFormat): string {
   const games = format.bestOf === 1 ? "1 game" : `best of ${format.bestOf} games`;
   return `${games} to ${format.pointsToWin}, win by ${format.winBy}`;

@@ -18,9 +18,17 @@ import { TournamentStatusBadge } from "@/features/tournaments/components/tournam
 import { courtService } from "@/services/court/court.service";
 import { parseMatchSettings } from "@/services/tournaments/match-settings";
 import { matchTimingService } from "@/services/tournaments/match-timing.service";
+import { playoffPicture, playoffTimes } from "@/services/tournaments/playoff-picture";
+import { standingsService } from "@/services/tournaments/standings.service";
 import { tournamentService } from "@/services/tournaments/tournament.service";
 
 const dateFormatter = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium" });
+const playoffClockFormatter = new Intl.DateTimeFormat("en-PH", {
+  timeZone: "Asia/Manila",
+  weekday: "short",
+  hour: "numeric",
+  minute: "2-digit",
+});
 
 // A Date as a datetime-local input wants it ("2026-12-12T08:00"), in the
 // server's own time — which is venue time (lib/env.ts).
@@ -52,6 +60,53 @@ export default async function TournamentDetailPage({ params }: TournamentDetailP
     courtService.listCourts(),
   ]);
   const matchSettings = parseMatchSettings(tournament.matchSettings);
+
+  // Owner request (2026-12-05): "in the sched can we continue until
+  // finals, battle for gold" — the knockout rounds, with estimated
+  // times that follow each category's last bracket match. Worked out,
+  // not stored: they are not matches yet (nobody knows the teams), and
+  // they step aside once real playoff matches are created.
+  const playoffRowsByCategory = new Map<string, { time: string; label: string; text: string }[]>();
+  await Promise.all(
+    tournament.categories
+      .filter((category) => category.format === "ROUND_ROBIN" && category._count.matches > 0)
+      .map(async (category) => {
+        const categoryMatches = upcomingMatches.filter((match) => match.categoryId === category.id);
+        if (categoryMatches.length === 0 || categoryMatches.some((match) => match.stage !== null)) {
+          return;
+        }
+        const standings = await standingsService.getStandings(category.id);
+        const picture = standings.format === "ROUND_ROBIN" ? playoffPicture(standings.rows) : null;
+        if (!picture) {
+          return;
+        }
+        const lastStart = categoryMatches.reduce<Date | null>(
+          (latest, match) =>
+            match.scheduledAt && (!latest || match.scheduledAt > latest)
+              ? match.scheduledAt
+              : latest,
+          null,
+        );
+        const times = playoffTimes(
+          picture,
+          lastStart,
+          matchSettings.minutesPerMatch,
+          Math.max(1, courts.length),
+        );
+        const clock = (time: Date | null) => (time ? playoffClockFormatter.format(time) : "—");
+        playoffRowsByCategory.set(category.id, [
+          ...picture.pairings.map((pairing, index) => ({
+            time: clock(times.pairings[index]),
+            label: pairing.label,
+            text: pairing.slot,
+          })),
+          ...picture.later.map((line, index) => {
+            const [label, ...rest] = line.split(": ");
+            return { time: clock(times.later[index]), label, text: rest.join(": ") };
+          }),
+        ]);
+      }),
+  );
   const firstMatchDefault = new Date(tournament.startDate);
   firstMatchDefault.setHours(8, 0, 0, 0);
 
@@ -216,6 +271,33 @@ export default async function TournamentDetailPage({ params }: TournamentDetailP
                       time: match.scheduledAt ? toDateTimeInputValue(match.scheduledAt) : "",
                     }))}
                   />
+                  {playoffRowsByCategory.has(category.id) ? (
+                    <div className="flex flex-col gap-2">
+                      <h4 className="text-sm font-semibold">Then: the knockout rounds</h4>
+                      <p className="text-muted-foreground text-xs">
+                        Estimated — they follow this category&apos;s last bracket match and move
+                        with it. They are not matches yet: when the brackets finish, add them in the
+                        category with their stage (Quarterfinal, Semifinal, Bronze, Final).
+                      </p>
+                      <div className="overflow-x-auto rounded-lg border px-3">
+                        <table className="w-full text-sm">
+                          <tbody>
+                            {(playoffRowsByCategory.get(category.id) ?? []).map((row) => (
+                              <tr key={row.label} className="border-b last:border-b-0">
+                                <td className="w-40 py-2 pr-3 font-medium whitespace-nowrap tabular-nums">
+                                  {row.time}
+                                </td>
+                                <td className="text-muted-foreground w-56 px-3 py-2 text-xs whitespace-nowrap">
+                                  {row.label}
+                                </td>
+                                <td className="px-3 py-2">{row.text}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               );
             })

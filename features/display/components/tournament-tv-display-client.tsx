@@ -855,6 +855,9 @@ function CourtCard({
                 mb-6→mb-3) to restore real headroom on the actual venue
                 screen, not just what fit on a development laptop. */}
             <span className="text-slate mb-3 max-w-full overflow-hidden text-[16px] text-ellipsis whitespace-nowrap">
+              {current.stageLabel ? (
+                <span className="text-green font-semibold">{current.stageLabel} · </span>
+              ) : null}
               {current.categoryLabel}
             </span>
             <TeamsLine match={current} size="lg" />
@@ -917,6 +920,11 @@ function CourtColumn({
 
       {current ? (
         <>
+          {current.stageLabel ? (
+            <span className="font-jetbrains text-green block w-full overflow-hidden text-[13px] leading-tight font-extrabold tracking-wider text-ellipsis whitespace-nowrap uppercase">
+              {current.stageLabel}
+            </span>
+          ) : null}
           <span className="text-slate block w-full overflow-hidden text-[13px] leading-tight text-ellipsis whitespace-nowrap">
             {current.categoryLabel}
           </span>

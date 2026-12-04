@@ -365,6 +365,12 @@ export function TournamentTvBoardSlide({ slide }: { slide: Exclude<TvSlide, { ki
             >
               <span className="font-jetbrains text-green block w-full overflow-hidden text-[14px] font-extrabold tracking-widest text-ellipsis whitespace-nowrap uppercase">
                 {pairing.label}
+                {pairing.time ? (
+                  <span className="text-bone">
+                    {" "}
+                    · {timeFormatter.format(new Date(pairing.time))}
+                  </span>
+                ) : null}
                 {playoff.complete ? <span className="text-slate"> · {pairing.slot}</span> : null}
               </span>
               {playoff.complete ? (
@@ -388,11 +394,22 @@ export function TournamentTvBoardSlide({ slide }: { slide: Exclude<TvSlide, { ki
           ))}
         </div>
         <div className="text-slate flex flex-col gap-0.5 text-[17px] leading-snug">
-          {playoff.later.map((line) => (
-            <p key={line} className="block w-full overflow-hidden text-ellipsis whitespace-nowrap">
-              {line}
-            </p>
-          ))}
+          {playoff.later.map((line, lineIndex) => {
+            const time = playoff.laterTimes?.[lineIndex] ?? null;
+            return (
+              <p
+                key={line}
+                className="block w-full overflow-hidden text-ellipsis whitespace-nowrap"
+              >
+                {time ? (
+                  <span className="font-jetbrains text-green mr-2 font-bold">
+                    {timeFormatter.format(new Date(time))}
+                  </span>
+                ) : null}
+                {line}
+              </p>
+            );
+          })}
         </div>
       </div>
     );

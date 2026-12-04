@@ -8,6 +8,7 @@ import { parseMatchSettings } from "@/services/tournaments/match-settings";
 import {
   categoryRules,
   playoffPicture,
+  playoffTimes,
   type PlayoffSeed,
 } from "@/services/tournaments/playoff-picture";
 import { calculateWildcardRace } from "@/services/tournaments/wildcards";
@@ -43,6 +44,12 @@ export interface TournamentDisplayMatch {
   team1: TournamentDisplayTeam;
   team2: TournamentDisplayTeam;
   categoryLabel: string;
+  // Owner request (2026-12-05): "indicate if the match is round robin
+  // or elimination or qf or semis … so people will know what is the
+  // match that is happening." "Round robin · Bracket A", "Quarterfinal",
+  // "Semifinal", "Battle for bronze", "Battle for gold". Optional: a
+  // screen still holding the previous version of the feed has none.
+  stageLabel?: string;
   status: "SCHEDULED" | "IN_PROGRESS";
   // Null until a court has ever been assigned — the TV watches this
   // value (paired with the match id) to decide when to (re-)speak, not
@@ -102,6 +109,10 @@ export interface TournamentDisplayResult extends TournamentDisplayBoardMatch {
 
 export const TV_RECENT_RESULTS = 5;
 
+// Courts the knockout rounds are spread over when estimating their
+// times — the venue's three.
+const PLAYOFF_COURTS = 3;
+
 // Owner request (2026-12-04): the wildcard race, for the TV and the
 // phone page.
 export interface TournamentDisplayWildcardRow {
@@ -134,10 +145,14 @@ export interface TournamentDisplayPlayoff {
     label: string;
     /** The slot in words: "Best bracket winner v a wildcard". */
     slot: string;
+    /** Estimated start (ISO), carried on from the last bracket match. */
+    time?: string | null;
     team1: TournamentDisplayPlayoffTeam;
     team2: TournamentDisplayPlayoffTeam;
   }[];
   later: string[];
+  /** Estimated start (ISO) of each `later` line, same order. */
+  laterTimes?: (string | null)[];
 }
 
 export interface TournamentDisplayWildcards {
@@ -243,6 +258,30 @@ function servingOf(liveState: unknown): {
   };
 }
 
+const PLAYOFF_STAGE_NAMES: Record<string, string> = {
+  ELIMINATION: "Elimination round",
+  QUARTERFINAL: "Quarterfinal",
+  SEMIFINAL: "Semifinal",
+  BRONZE: "Battle for bronze",
+  FINAL: "Battle for gold · Final",
+};
+
+// What kind of match this is, in the words the venue uses.
+export function matchStageLabel(
+  stage: string | null,
+  format: string | null,
+  poolLabel: string | null,
+  round: number | null,
+): string {
+  if (stage) {
+    return PLAYOFF_STAGE_NAMES[stage] ?? stage;
+  }
+  if (format === "ROUND_ROBIN") {
+    return poolLabel ? `Round robin · Bracket ${poolLabel}` : "Round robin";
+  }
+  return round ? `Elimination · Round ${round}` : "Elimination";
+}
+
 type MatchTeam = {
   player1: { user: { name: string | null; email: string | null } };
   player2: { user: { name: string | null; email: string | null } } | null;
@@ -341,6 +380,12 @@ export class TournamentDisplayService {
       categoryLabel: match.tournamentCategory
         ? `${match.tournamentCategory.tournament.name} — ${match.tournamentCategory.name}`
         : "Tournament",
+      stageLabel: matchStageLabel(
+        match.stage,
+        match.tournamentCategory?.format ?? null,
+        match.poolLabel,
+        match.round,
+      ),
       status: match.status === "IN_PROGRESS" ? "IN_PROGRESS" : "SCHEDULED",
       announcementRequestedAt: match.announcementRequestedAt?.toISOString() ?? null,
       stagedSlot: match.stagedSlot,
@@ -607,12 +652,31 @@ export class TournamentDisplayService {
       // Once the real playoff matches exist they are the truth; the
       // worked-out picture steps aside.
       const hasPlayoffMatches = category.matches.some((match) => match.stage !== null);
+      const lastBracketStart = category.matches
+        .filter((match) => match.stage === null && match.scheduledAt !== null)
+        .reduce<Date | null>(
+          (latest, match) =>
+            match.scheduledAt && (!latest || match.scheduledAt > latest)
+              ? match.scheduledAt
+              : latest,
+          null,
+        );
+      const times = picture
+        ? playoffTimes(
+            picture,
+            lastBracketStart,
+            parseMatchSettings(category.tournament.matchSettings).minutesPerMatch,
+            PLAYOFF_COURTS,
+          )
+        : null;
       const playoff: TournamentDisplayPlayoff | null =
         picture && !hasPlayoffMatches
           ? {
+              laterTimes: times?.later.map((time) => time?.toISOString() ?? null),
               complete: picture.complete,
               firstRound: picture.firstRound,
-              pairings: picture.pairings.map((pairing) => ({
+              pairings: picture.pairings.map((pairing, pairingIndex) => ({
+                time: times?.pairings[pairingIndex]?.toISOString() ?? null,
                 label: pairing.label,
                 slot: pairing.slot,
                 team1: playoffTeam(pairing.team1),
