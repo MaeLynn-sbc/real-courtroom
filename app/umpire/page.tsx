@@ -1,3 +1,4 @@
+import { InstallAppButton } from "@/features/umpire/components/install-app-button";
 import { UmpireLoginForm } from "@/features/umpire/components/umpire-login-form";
 import { UmpireMatchList } from "@/features/umpire/components/umpire-match-list";
 import { getUmpireSession } from "@/lib/umpire-session";
@@ -24,6 +25,7 @@ export default async function UmpirePage() {
           </h1>
         </div>
         <UmpireLoginForm />
+        <InstallAppButton />
       </main>
     );
   }

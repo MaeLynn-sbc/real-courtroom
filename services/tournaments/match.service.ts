@@ -1,3 +1,4 @@
+import { knockoutService } from "@/services/tournaments/knockout.service";
 import type {
   RecordScoreInput,
   ScheduleMatchInput,
@@ -6,7 +7,10 @@ import type { Match, Prisma, Score, StagedGroupSlot } from "@/lib/generated/pris
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { BRONZE_BRACKET_POSITION, pairNextRound } from "@/services/tournaments/bracket-generator";
-import { canTransitionMatchStatus, determineMatchWinner } from "@/services/tournaments/match-status";
+import {
+  canTransitionMatchStatus,
+  determineMatchWinner,
+} from "@/services/tournaments/match-status";
 
 function toJsonValue(value: unknown): Prisma.InputJsonValue | undefined {
   if (value === undefined) {
@@ -113,7 +117,11 @@ async function hasFedNextRound(
   client: Prisma.TransactionClient,
   match: Pick<Match, "tournamentCategoryId" | "round" | "bracketPosition">,
 ): Promise<boolean> {
-  if (match.tournamentCategoryId === null || match.round === null || match.bracketPosition === null) {
+  if (
+    match.tournamentCategoryId === null ||
+    match.round === null ||
+    match.bracketPosition === null
+  ) {
     return false;
   }
   const category = await client.tournamentCategory.findUnique({
@@ -163,7 +171,11 @@ export class MatchService {
     });
   }
 
-  async scheduleMatch(matchId: string, input: ScheduleMatchInput, actorUserId: string): Promise<Match> {
+  async scheduleMatch(
+    matchId: string,
+    input: ScheduleMatchInput,
+    actorUserId: string,
+  ): Promise<Match> {
     // Owner request (2026-12-04): "add a guard that when the court is in
     // use and there's ongoing match, it cant be clicked." The scoresheet
     // greys the court out; this is the backstop for a page that was
@@ -415,6 +427,12 @@ export class MatchService {
     });
 
     await this.tryAdvanceBracket(match, actorUserId);
+    // A finished match may be the one a knockout round was waiting for
+    // (the last elimination match, the fourth quarterfinal, the second
+    // semifinal): the next round is created here, with its teams.
+    if (match.tournamentCategoryId) {
+      await knockoutService.ensureKnockoutMatches(match.tournamentCategoryId, actorUserId);
+    }
 
     return match;
   }
@@ -444,6 +462,12 @@ export class MatchService {
     });
 
     await this.tryAdvanceBracket(match, actorUserId);
+    // A finished match may be the one a knockout round was waiting for
+    // (the last elimination match, the fourth quarterfinal, the second
+    // semifinal): the next round is created here, with its teams.
+    if (match.tournamentCategoryId) {
+      await knockoutService.ensureKnockoutMatches(match.tournamentCategoryId, actorUserId);
+    }
 
     return match;
   }
@@ -539,7 +563,11 @@ export class MatchService {
     }
 
     const bracketMatches = await prisma.match.findMany({
-      where: { tournamentCategoryId: categoryId, round: { not: null }, bracketPosition: { not: null } },
+      where: {
+        tournamentCategoryId: categoryId,
+        round: { not: null },
+        bracketPosition: { not: null },
+      },
     });
     const finalRound = bracketMatches.length
       ? Math.max(...bracketMatches.map((m) => m.round as number))
@@ -600,7 +628,11 @@ export class MatchService {
   }
 
   private async tryAdvanceBracket(match: Match, actorUserId: string): Promise<void> {
-    if (match.tournamentCategoryId === null || match.round === null || match.bracketPosition === null) {
+    if (
+      match.tournamentCategoryId === null ||
+      match.round === null ||
+      match.bracketPosition === null
+    ) {
       return;
     }
     if (!match.winnerTeamId) {

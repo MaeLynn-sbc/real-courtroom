@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 
 import { umpireLogoutAction } from "@/actions/umpire.actions";
 import { FullscreenButton } from "@/features/umpire/components/fullscreen-button";
+import { InstallAppButton } from "@/features/umpire/components/install-app-button";
 import { matchRoundLabel, teamName } from "@/features/umpire/lib/match-label";
 import type { UmpireMatchView } from "@/services/tournaments/umpire.service";
 
@@ -210,6 +211,7 @@ export function UmpireMatchList({
             Sign out
           </button>
           <FullscreenButton />
+          <InstallAppButton />
         </div>
       </header>
 

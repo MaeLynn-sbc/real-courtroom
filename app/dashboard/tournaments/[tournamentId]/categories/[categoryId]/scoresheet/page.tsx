@@ -5,8 +5,11 @@ import { ScoresheetView } from "@/features/tournaments/components/scoresheet-vie
 import { courtService } from "@/services/court/court.service";
 import { tournamentDisplayService } from "@/services/display/tournament-display.service";
 import { formatTeamPoolNumber } from "@/services/tournaments/bracket-generator";
-import { parseMatchSettings } from "@/services/tournaments/match-settings";
+import { knockoutService } from "@/services/tournaments/knockout.service";
+import { dayBreakOf, parseMatchSettings } from "@/services/tournaments/match-settings";
 import { matchService } from "@/services/tournaments/match.service";
+import { playoffPicture, playoffTimes } from "@/services/tournaments/playoff-picture";
+import { standingsService } from "@/services/tournaments/standings.service";
 import { tournamentService } from "@/services/tournaments/tournament.service";
 
 interface ScoresheetPageProps {
@@ -25,6 +28,21 @@ function toDateTimeInputValue(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
+
+const KNOCKOUT_LABELS: Record<string, string> = {
+  ELIMINATION: "Knockout",
+  QUARTERFINAL: "Quarterfinal",
+  SEMIFINAL: "Semifinal",
+  BRONZE: "Bronze",
+  FINAL: "Gold · Final",
+};
+
+const knockoutClockFormatter = new Intl.DateTimeFormat("en-PH", {
+  timeZone: "Asia/Manila",
+  weekday: "short",
+  hour: "numeric",
+  minute: "2-digit",
+});
 
 function teamLabel(
   team: {
@@ -56,6 +74,12 @@ export default async function ScoresheetPage({ params }: ScoresheetPageProps) {
   if (!category) {
     notFound();
   }
+
+  // Owner request (2026-12-05): the knockout rounds appear here by
+  // themselves. Anything that is due (quarterfinals once the elimination
+  // round is finished, and so on) is created before the page reads its
+  // matches, so a refresh is all it takes.
+  await knockoutService.ensureKnockoutMatches(categoryId, category.tournament.createdById);
 
   const [allMatches, courts, displayData] = await Promise.all([
     matchService.listMatchesByCategory(categoryId),
@@ -121,6 +145,7 @@ export default async function ScoresheetPage({ params }: ScoresheetPageProps) {
       id: match.id,
       poolLabel: match.poolLabel,
       round: match.round,
+      stageLabel: match.stage ? (KNOCKOUT_LABELS[match.stage] ?? match.stage) : null,
       scheduledAt: match.scheduledAt ? match.scheduledAt.toISOString() : null,
       // "2026-12-05T09:00" in venue time, for the row's time box.
       time: match.scheduledAt ? toDateTimeInputValue(match.scheduledAt) : "",
@@ -138,6 +163,61 @@ export default async function ScoresheetPage({ params }: ScoresheetPageProps) {
       .filter(Boolean)
       .sort()[0] ?? toDateTimeInputValue(new Date())
   ).slice(0, 10);
+  // The knockout rounds that do not exist yet, as read-only rows with
+  // the slot in words ("1st in Bracket A v Wildcard 1") and an estimated
+  // time. A round drops out of this list once its matches are created.
+  const standings = await standingsService.getStandings(categoryId);
+  const picture = standings.format === "ROUND_ROBIN" ? playoffPicture(standings.rows) : null;
+  const settings = parseMatchSettings(category.tournament.matchSettings);
+  const existingStages = new Set<string | null>(
+    allMatches.filter((match) => match.status !== "CANCELLED").map((match) => match.stage),
+  );
+  const upcomingKnockout: { time: string; label: string; text: string }[] = [];
+  if (picture) {
+    const lastBracketStart = allMatches
+      .filter((match) => match.stage === null && match.scheduledAt !== null)
+      .reduce<Date | null>(
+        (latest, match) =>
+          match.scheduledAt && (!latest || match.scheduledAt > latest) ? match.scheduledAt : latest,
+        null,
+      );
+    const times = playoffTimes(
+      picture,
+      lastBracketStart,
+      settings.minutesPerMatch,
+      Math.max(1, courts.filter((court) => court.status !== "DISABLED").length),
+      dayBreakOf(settings),
+    );
+    const clock = (time: Date | null) => (time ? knockoutClockFormatter.format(time) : "—");
+    const anyKnockout = ["QUARTERFINAL", "SEMIFINAL", "BRONZE", "FINAL"].some((stage) =>
+      existingStages.has(stage),
+    );
+    if (!anyKnockout) {
+      picture.pairings.forEach((pairing, index) =>
+        upcomingKnockout.push({
+          time: clock(times.pairings[index]),
+          label: pairing.label,
+          text: pairing.slot,
+        }),
+      );
+    }
+    picture.later.forEach((line, index) => {
+      const [label, ...rest] = line.split(": ");
+      const stage = label.startsWith("Semifinal")
+        ? "SEMIFINAL"
+        : label.startsWith("Battle for bronze")
+          ? "BRONZE"
+          : "FINAL";
+      // A later round is still "to come" until it exists itself.
+      const laterExists =
+        existingStages.has(stage) ||
+        (stage === "SEMIFINAL" && (existingStages.has("BRONZE") || existingStages.has("FINAL")));
+      if (!laterExists) {
+        upcomingKnockout.push({ time: clock(times.later[index]), label, text: rest.join(": ") });
+      }
+    });
+  }
+
   const courtOptions = courts
     .filter((court) => court.status !== "DISABLED")
     .map((court) => ({
@@ -155,6 +235,7 @@ export default async function ScoresheetPage({ params }: ScoresheetPageProps) {
       tournamentName={category.tournament.name}
       matches={scheduledMatches}
       defaultDate={defaultDate}
+      upcomingKnockout={upcomingKnockout}
       shownOnTv={
         !parseMatchSettings(category.tournament.matchSettings).tvHiddenCategoryIds.includes(
           categoryId,

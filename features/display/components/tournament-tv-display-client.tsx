@@ -200,6 +200,10 @@ export function TournamentTvDisplayClient({
   // a team called to a court needs no jump back to see it.
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollCopyRef = useRef<HTMLDivElement>(null);
+  const scrollPausedRef = useRef(false);
+  useEffect(() => {
+    scrollPausedRef.current = flashingResultId !== null;
+  }, [flashingResultId]);
   useEffect(() => {
     if (layout !== "scroll") {
       return;
@@ -219,7 +223,9 @@ export function TournamentTvDisplayClient({
       // Where the second copy starts = the height of one full loop. No
       // second copy (no schedules or standings yet): nothing to scroll.
       const loop = scrollCopyRef.current?.offsetTop ?? 0;
-      if (loop <= 0 || nowMs < holdUntil) {
+      // Stands still under a final score, and carries on from the same
+      // place afterwards.
+      if (loop <= 0 || nowMs < holdUntil || scrollPausedRef.current) {
         return;
       }
       position += (TV_SCROLL_PX_PER_SECOND * elapsed) / 1000;
@@ -582,30 +588,46 @@ export function TournamentTvDisplayClient({
           <div className="shrink-0">
             <NextUpRow staged={data.staged} unscheduled={data.unscheduled} />
           </div>
-          {/* The only part that moves: results, standings, schedules. */}
-          <div
-            ref={scrollRef}
-            className="border-line relative min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto border-t pt-4"
-          >
-            {/* Drawn twice so the scroll can loop without a visible jump
+          {/* The only part that moves: results, standings, schedules.
+              Its wrapper is also where a final score flashes (owner
+              request, 2026-12-05): "it will just flash … in the center
+              of the half of the remaining space after the next up" — the
+              courts and Next up stay in view while it does. */}
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {flashingResult ? (
+              <div className="bg-navy-900 border-coral absolute inset-0 z-[5] flex flex-col items-center justify-center gap-2 rounded-2xl border-2 p-4">
+                <div className="flex w-full max-w-4xl flex-col gap-2 2xl:[zoom:1.5]">
+                  <span className="font-display text-coral animate-pulse text-center text-[30px] leading-none font-extrabold uppercase">
+                    Final score
+                  </span>
+                  <ResultRow result={flashingResult} size="md" />
+                </div>
+              </div>
+            ) : null}
+            <div
+              ref={scrollRef}
+              className="border-line relative min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto border-t pt-4"
+            >
+              {/* Drawn twice so the scroll can loop without a visible jump
                 (see the scroll effect). The second copy is a picture of
                 the first for sighted viewers only. */}
-            {(slides.length > 1 ? [0, 1] : []).map((copy) => (
-              <div
-                key={copy}
-                ref={copy === 1 ? scrollCopyRef : undefined}
-                aria-hidden={copy === 1}
-                className="flex flex-col gap-10 pb-10"
-              >
-                {slides.map((entry, index) =>
-                  entry.kind === "courts" ? null : (
-                    <div key={index} className="flex shrink-0 flex-col">
-                      <TournamentTvBoardSlide slide={entry} />
-                    </div>
-                  ),
-                )}
-              </div>
-            ))}
+              {(slides.length > 1 ? [0, 1] : []).map((copy) => (
+                <div
+                  key={copy}
+                  ref={copy === 1 ? scrollCopyRef : undefined}
+                  aria-hidden={copy === 1}
+                  className="flex flex-col gap-10 pb-10"
+                >
+                  {slides.map((entry, index) =>
+                    entry.kind === "courts" ? null : (
+                      <div key={index} className="flex shrink-0 flex-col">
+                        <TournamentTvBoardSlide slide={entry} />
+                      </div>
+                    ),
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         </>
       ) : slide.kind !== "courts" ? (
@@ -627,7 +649,9 @@ export function TournamentTvDisplayClient({
         </>
       )}
 
-      {flashingResult ? (
+      {/* The slides layout (/tourtv) still gives the whole screen to a
+          final score; the scroll layout shows it in its lower panel. */}
+      {flashingResult && layout === "slides" ? (
         <div className="bg-navy-900 absolute inset-0 z-[5] flex flex-col justify-center gap-6 p-12">
           <span className="font-display text-coral animate-pulse text-[64px] leading-none font-extrabold uppercase">
             Final score
@@ -979,7 +1003,7 @@ function CourtColumn({
                         {game[index]}
                       </span>
                     ))}
-                    <span className="flex flex-col items-center gap-0.5">
+                    <span className="flex flex-col items-center gap-1">
                       <span
                         className={cn(
                           "bg-bone text-navy-900 font-display min-w-[72px] rounded-xl px-2 py-0.5 text-center text-[54px] font-extrabold 2xl:min-w-[92px] 2xl:text-[68px]",
@@ -992,7 +1016,9 @@ function CourtColumn({
                           the serve changes hands. */}
                       <span
                         className={cn(
-                          "text-[11px] leading-none whitespace-nowrap",
+                          // Owner (2026-12-05): "make the balls a bit bigger" — the
+                          // serving dots, readable from the courts.
+                          "text-[24px] leading-none tracking-[0.15em] whitespace-nowrap 2xl:text-[30px]",
                           current.servingTeam === index ? "text-green" : "text-transparent",
                         )}
                         aria-hidden="true"

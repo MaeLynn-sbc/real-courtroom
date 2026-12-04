@@ -30,6 +30,9 @@ interface ScoresheetMatch {
   id: string;
   poolLabel: string | null;
   round: number | null;
+  // "Quarterfinal", "Semifinal", "Bronze", "Gold · Final" for a knockout
+  // match; null for an elimination-round match.
+  stageLabel: string | null;
   // ISO string; the estimated start time, when Match times has been run.
   scheduledAt: string | null;
   // The same time as "2026-12-05T09:00" in venue time ("" when none).
@@ -76,6 +79,9 @@ interface ScoresheetViewProps {
   // Whether the venue TV is showing this category's standings and
   // schedule (the "On TV" switch).
   shownOnTv: boolean;
+  // Knockout rounds that do not exist yet: the slot in words and an
+  // estimated time. Read-only; they become real rows when created.
+  upcomingKnockout: { time: string; label: string; text: string }[];
   courts: ScoresheetCourtOption[];
   stageOptions: ScoresheetStageOption[];
 }
@@ -155,6 +161,7 @@ export function ScoresheetView({
   matches,
   defaultDate,
   shownOnTv,
+  upcomingKnockout,
   courts,
   stageOptions,
 }: ScoresheetViewProps) {
@@ -260,6 +267,40 @@ export function ScoresheetView({
           ))}
         </div>
       )}
+
+      {/* Owner request (2026-12-05): the knockout rounds carry on here.
+          Until a round's matches exist it is shown in words — "1st in
+          Bracket A v Wildcard 1" — with its estimated time; the system
+          creates the matches, with the real names and a court dropdown,
+          as soon as the round before is finished. */}
+      {upcomingKnockout.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          <h2 className="text-lg font-medium">Knockout rounds to come</h2>
+          <p className="text-muted-foreground text-sm print:hidden">
+            These appear above as real matches, with the team names, by themselves: the first round
+            when every elimination match is finished, each later round when the one before it is
+            decided. Refresh this page to see them.
+          </p>
+          <table className="w-full border-collapse text-sm">
+            <thead>
+              <tr className="border-b">
+                <th className="w-32 py-1.5 text-left font-medium">Time (est.)</th>
+                <th className="w-44 py-1.5 text-left font-medium">Match</th>
+                <th className="py-1.5 text-left font-medium">Teams</th>
+              </tr>
+            </thead>
+            <tbody>
+              {upcomingKnockout.map((row) => (
+                <tr key={row.label} className="border-b">
+                  <td className="py-2 tabular-nums">{row.time}</td>
+                  <td className="py-2 font-medium">{row.label}</td>
+                  <td className="text-muted-foreground py-2">{row.text}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
 
       <style>{`
         @media print {
@@ -419,7 +460,15 @@ function ScoresheetRow({
 
   return (
     <tr className="border-b">
-      <td className="py-2">{showBracket ? (match.poolLabel ?? "—") : (match.round ?? "—")}</td>
+      <td className="py-2 pr-2">
+        {match.stageLabel ? (
+          <span className="font-semibold">{match.stageLabel}</span>
+        ) : showBracket ? (
+          (match.poolLabel ?? "—")
+        ) : (
+          (match.round ?? "—")
+        )}
+      </td>
       <td className="py-2">{match.team1Name}</td>
       <td className="py-2">
         <span className="inline-block w-16 border-b border-dotted">&nbsp;</span>
