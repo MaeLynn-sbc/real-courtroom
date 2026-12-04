@@ -43,7 +43,26 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function IllCityPage() {
   const tournament = await loadTournament();
   if (tournament) {
-    return <PublicTournamentView tournament={tournament} />;
+    return (
+      <PublicTournamentView
+        tournament={tournament}
+        // The phone page first: most spectators open this on an upright
+        // phone, where the scrolling TV screen is cramped (owner left
+        // the order to me, 2026-12-04).
+        quickLinks={[
+          {
+            href: "/illcity/sched",
+            label: "Live scores & schedule",
+            hint: "On court now, who plays next, results and brackets",
+          },
+          {
+            href: "/illcity/live",
+            label: "TV view",
+            hint: "The venue screen, scrolling by itself. Best on a laptop or a phone turned sideways",
+          },
+        ]}
+      />
+    );
   }
 
   return (

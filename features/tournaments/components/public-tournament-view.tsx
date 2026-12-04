@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { PublicBracketView } from "@/features/tournaments/components/public-bracket-view";
@@ -43,7 +45,17 @@ type PublicTournament = NonNullable<
 // empty bracket. Mirrors listPublicTournamentsWithBrackets' own filter,
 // applied per-category here since a single tournament can have a mix (one
 // category bracketed, another still in registration).
-export async function PublicTournamentView({ tournament }: { tournament: PublicTournament }) {
+export async function PublicTournamentView({
+  tournament,
+  quickLinks,
+}: {
+  tournament: PublicTournament;
+  // Owner request (2026-12-04): "put a button in the website when they
+  // click the tournament illcity option for schedule and live scores."
+  // Big buttons under the tournament's name. Only the page that has
+  // such addresses (/illcity) passes them.
+  quickLinks?: { href: string; label: string; hint: string }[];
+}) {
   const bracketedCategories = tournament.categories.filter(
     (category) => category._count.matches > 0,
   );
@@ -100,6 +112,30 @@ export async function PublicTournamentView({ tournament }: { tournament: PublicT
           ) : null}
           {tournament.description ? (
             <p className="text-slate mt-4 max-w-[60ch] text-sm">{tournament.description}</p>
+          ) : null}
+          {quickLinks && quickLinks.length > 0 ? (
+            <div className="mt-6 grid max-w-xl gap-3 sm:grid-cols-2">
+              {quickLinks.map((link, index) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={`flex min-h-16 flex-col justify-center rounded-xl border px-5 py-3 ${
+                    index === 0
+                      ? "bg-green text-navy-900 border-green"
+                      : "border-line bg-navy-800 text-bone"
+                  }`}
+                >
+                  <span className="font-display text-2xl leading-none font-extrabold uppercase">
+                    {link.label} →
+                  </span>
+                  <span
+                    className={`mt-1 text-xs ${index === 0 ? "text-navy-900/80" : "text-slate"}`}
+                  >
+                    {link.hint}
+                  </span>
+                </Link>
+              ))}
+            </div>
           ) : null}
         </div>
       </section>

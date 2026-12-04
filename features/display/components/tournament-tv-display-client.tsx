@@ -108,6 +108,7 @@ export function TournamentTvDisplayClient({
   announcementVoice,
   refreshIntervalSeconds,
   layout = "slides",
+  audience = false,
 }: {
   initialData: TournamentDisplayData;
   announcementRepeatCount: number;
@@ -118,10 +119,15 @@ export function TournamentTvDisplayClient({
   // phone page — owner request (2026-12-04), reached at /tourtv?view=scroll
   // so the two can be compared on the real TV.
   layout?: "slides" | "scroll";
+  // The public copy of the screen (/illcity/live), opened by spectators
+  // on their own phones and laptops: it never speaks, needs no "Start
+  // display" tap, and has no announcements switch. The venue TV does
+  // not set this.
+  audience?: boolean;
 }) {
   const [data, setData] = useState(initialData);
   const [reconnecting, setReconnecting] = useState(false);
-  const [started, setStarted] = useState(false);
+  const [started, setStarted] = useState(audience);
   const [announcementsMuted, setAnnouncementsMutedState] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
   // Live clock in the header — same pattern as tv-display-client.tsx's
@@ -277,10 +283,10 @@ export function TournamentTvDisplayClient({
     const supported = typeof window !== "undefined" && "speechSynthesis" in window;
     setSpeechSupported(supported);
     const stored = window.localStorage.getItem(ANNOUNCEMENTS_MUTED_STORAGE_KEY);
-    const initialMuted = stored === "true";
+    const initialMuted = audience || stored === "true";
     mutedRef.current = initialMuted;
     setAnnouncementsMutedState(initialMuted);
-  }, []);
+  }, [audience]);
 
   useEffect(() => {
     if (!announcementVoice || typeof window === "undefined" || !("speechSynthesis" in window)) {
@@ -647,7 +653,7 @@ export function TournamentTvDisplayClient({
         </div>
       ) : null}
 
-      {speechSupported ? (
+      {speechSupported && !audience ? (
         <button
           type="button"
           onClick={toggleAnnouncementsMuted}
