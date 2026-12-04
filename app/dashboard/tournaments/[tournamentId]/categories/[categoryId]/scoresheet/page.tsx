@@ -61,6 +61,14 @@ export default async function ScoresheetPage({ params }: ScoresheetPageProps) {
       .map((court) => [court.courtName, court.matches[0]!.id]),
   );
 
+  // Owner request (2026-12-04): a court whose match is being played
+  // right now is shown greyed out ("cant be clicked"), not just hidden.
+  const courtNamesInPlay = new Set(
+    displayData.courts
+      .filter((court) => court.matches.some((match) => match.status === "IN_PROGRESS"))
+      .map((court) => court.courtName),
+  );
+
   // Owner report (2026-08-15): "next up and others are not filtered out
   // after using it and clicking on save" — each staging slot (like a
   // court) can only ever hold one match at a time on the TV's own Next
@@ -100,6 +108,7 @@ export default async function ScoresheetPage({ params }: ScoresheetPageProps) {
       id: match.id,
       poolLabel: match.poolLabel,
       round: match.round,
+      scheduledAt: match.scheduledAt ? match.scheduledAt.toISOString() : null,
       team1Name: withNumber(match.team1, match.team1Id),
       team2Name: withNumber(match.team2, match.team2Id),
       courtId: match.courtId,
@@ -112,6 +121,7 @@ export default async function ScoresheetPage({ params }: ScoresheetPageProps) {
       id: court.id,
       name: court.name,
       occupiedByMatchId: occupyingMatchIdByCourtName.get(court.name) ?? null,
+      inPlay: courtNamesInPlay.has(court.name),
     }));
 
   return (

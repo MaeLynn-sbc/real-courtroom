@@ -19,6 +19,8 @@ interface ScoresheetMatch {
   id: string;
   poolLabel: string | null;
   round: number | null;
+  // ISO string; the estimated start time, when Match times has been run.
+  scheduledAt: string | null;
   team1Name: string;
   team2Name: string;
   courtId: string | null;
@@ -34,6 +36,9 @@ interface ScoresheetCourtOption {
   // (playing now or up next), null if it's open. A row still offers ITS
   // OWN court even when occupiedByMatchId equals its own match id.
   occupiedByMatchId: string | null;
+  // Owner request (2026-12-04): a match is being played on this court
+  // right now. Other rows see it greyed out and cannot pick it.
+  inPlay: boolean;
 }
 
 // Owner report (2026-08-15): "next up and others are not filtered out
@@ -69,6 +74,53 @@ function groupByPool(matches: ScoresheetMatch[]): Map<string | null, ScoresheetM
   return groups;
 }
 
+const slotTimeFormatter = new Intl.DateTimeFormat("en-PH", {
+  timeZone: "Asia/Manila",
+  weekday: "short",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+interface ScoresheetGroup {
+  key: string;
+  heading: string | null;
+  matches: ScoresheetMatch[];
+}
+
+// Owner request (2026-12-04): "make the matches like in order the ones
+// who have same time in the score sheet" — with three courts running at
+// once, the desk fills them from one time slot, and a slot mixes
+// brackets. So once matches have times the sheet is grouped by time
+// (earliest first, matches without a time last) and each row says which
+// bracket it is. Without any times it stays grouped by bracket.
+function buildGroups(matches: ScoresheetMatch[]): { byTime: boolean; groups: ScoresheetGroup[] } {
+  if (!matches.some((match) => match.scheduledAt)) {
+    const groups = Array.from(groupByPool(matches).entries())
+      .sort(([a], [b]) => (a ?? "").localeCompare(b ?? ""))
+      .map(([poolLabel, poolMatches]) => ({
+        key: poolLabel ?? "none",
+        heading: poolLabel ? `Bracket ${poolLabel}` : null,
+        matches: poolMatches,
+      }));
+    return { byTime: false, groups };
+  }
+
+  const slots = new Map<string, ScoresheetMatch[]>();
+  for (const match of matches) {
+    const key = match.scheduledAt ?? "";
+    slots.set(key, [...(slots.get(key) ?? []), match]);
+  }
+  const groups = Array.from(slots.entries())
+    // ISO strings sort in time order; "" (no time) goes last.
+    .sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)))
+    .map(([key, slotMatches]) => ({
+      key: key || "none",
+      heading: key ? slotTimeFormatter.format(new Date(key)) : "No time yet",
+      matches: [...slotMatches].sort((a, b) => (a.poolLabel ?? "").localeCompare(b.poolLabel ?? "")),
+    }));
+  return { byTime: true, groups };
+}
+
 // Owner request (2026-08-11): "i want it to be lines only so that the
 // people can see it" — a plain, printable line-per-match list (not the
 // staff match cards with score-entry controls), one line per scheduled
@@ -84,9 +136,7 @@ export function ScoresheetView({
   courts,
   stageOptions,
 }: ScoresheetViewProps) {
-  const pools = Array.from(groupByPool(matches).entries()).sort(([a], [b]) =>
-    (a ?? "").localeCompare(b ?? ""),
-  );
+  const { byTime, groups } = buildGroups(matches);
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6 p-6">
@@ -112,13 +162,13 @@ export function ScoresheetView({
         <p className="text-muted-foreground text-sm">No scheduled matches right now.</p>
       ) : (
         <div className="flex flex-col gap-6">
-          {pools.map(([poolLabel, poolMatches]) => (
-            <div key={poolLabel ?? "none"} className="flex flex-col gap-2">
-              {poolLabel ? <h2 className="text-lg font-medium">Bracket {poolLabel}</h2> : null}
+          {groups.map((group) => (
+            <div key={group.key} className="flex flex-col gap-2">
+              {group.heading ? <h2 className="text-lg font-medium">{group.heading}</h2> : null}
               <table className="w-full border-collapse text-sm">
                 <thead>
                   <tr className="border-b">
-                    <th className="py-1.5 text-left font-medium">Round</th>
+                    <th className="py-1.5 text-left font-medium">{byTime ? "Bracket" : "Round"}</th>
                     <th className="py-1.5 text-left font-medium">Team 1</th>
                     <th className="py-1.5 text-center font-medium">Score</th>
                     <th className="py-1.5 text-left font-medium">Team 2</th>
@@ -127,9 +177,10 @@ export function ScoresheetView({
                   </tr>
                 </thead>
                 <tbody>
-                  {poolMatches.map((match) => (
+                  {group.matches.map((match) => (
                     <ScoresheetRow
                       key={match.id}
+                      showBracket={byTime}
                       tournamentId={tournamentId}
                       categoryId={categoryId}
                       match={match}
@@ -173,12 +224,14 @@ function ScoresheetRow({
   tournamentId,
   categoryId,
   match,
+  showBracket,
   courts,
   stageOptions,
 }: {
   tournamentId: string;
   categoryId: string;
   match: ScoresheetMatch;
+  showBracket: boolean;
   courts: ScoresheetCourtOption[];
   stageOptions: ScoresheetStageOption[];
 }) {
@@ -192,8 +245,9 @@ function ScoresheetRow({
   // staging slot already taken by another match ("next up and others
   // are not filtered out after using it").
   const availableCourts = courts.filter(
-    (court) => court.occupiedByMatchId === null || court.occupiedByMatchId === match.id,
+    (court) => court.occupiedByMatchId === null || court.occupiedByMatchId === match.id || court.inPlay,
   );
+  const isLocked = (court: ScoresheetCourtOption) => court.inPlay && court.id !== match.courtId;
   const availableStageOptions = stageOptions.filter(
     (option) => option.occupiedByMatchId === null || option.occupiedByMatchId === match.id,
   );
@@ -251,7 +305,7 @@ function ScoresheetRow({
 
   return (
     <tr className="border-b">
-      <td className="py-2">{match.round ?? "—"}</td>
+      <td className="py-2">{showBracket ? (match.poolLabel ?? "—") : (match.round ?? "—")}</td>
       <td className="py-2">{match.team1Name}</td>
       <td className="py-2">
         <span className="inline-block w-16 border-b border-dotted">&nbsp;</span>
@@ -270,8 +324,9 @@ function ScoresheetRow({
             <SelectContent>
               <SelectItem value={NO_COURT_VALUE}>No court</SelectItem>
               {availableCourts.map((court) => (
-                <SelectItem key={court.id} value={court.id}>
+                <SelectItem key={court.id} value={court.id} disabled={isLocked(court)}>
                   {court.name}
+                  {isLocked(court) ? " · playing" : ""}
                 </SelectItem>
               ))}
               {availableStageOptions.map((option) => (

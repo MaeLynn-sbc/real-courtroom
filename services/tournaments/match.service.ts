@@ -164,6 +164,34 @@ export class MatchService {
   }
 
   async scheduleMatch(matchId: string, input: ScheduleMatchInput, actorUserId: string): Promise<Match> {
+    // Owner request (2026-12-04): "add a guard that when the court is in
+    // use and there's ongoing match, it cant be clicked." The scoresheet
+    // greys the court out; this is the backstop for a page that was
+    // opened before the match started. Same tournament only, so a match
+    // left "in progress" in some old event can never lock a court.
+    if (input.courtId) {
+      const current = await prisma.match.findUnique({
+        where: { id: matchId },
+        select: { tournamentCategory: { select: { tournamentId: true } } },
+      });
+      const ongoing = current?.tournamentCategory
+        ? await prisma.match.findFirst({
+            where: {
+              id: { not: matchId },
+              courtId: input.courtId,
+              status: "IN_PROGRESS",
+              tournamentCategory: { tournamentId: current.tournamentCategory.tournamentId },
+            },
+            select: { court: { select: { name: true } } },
+          })
+        : null;
+      if (ongoing) {
+        throw new Error(
+          `${ongoing.court?.name ?? "That court"} has a match still being played. Finish that match first, or pick another court.`,
+        );
+      }
+    }
+
     const match = await prisma.match.update({
       where: { id: matchId },
       data: {
@@ -223,7 +251,9 @@ export class MatchService {
   async stageMatch(matchId: string, slot: StagedGroupSlot, actorUserId: string): Promise<Match> {
     const match = await prisma.match.update({
       where: { id: matchId },
-      data: { stagedSlot: slot, courtId: null, scheduledAt: null },
+      // The estimated time stays (2026-12-04): the scoresheet groups
+      // matches by time, and staging one must not drop it out of its slot.
+      data: { stagedSlot: slot, courtId: null },
     });
 
     await this.writeAuditLog({
