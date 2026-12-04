@@ -349,6 +349,132 @@ export function TournamentTvBoardSlide({ slide }: { slide: Exclude<TvSlide, { ki
     );
   }
 
+  if (slide.kind === "playoff") {
+    const { playoff } = slide;
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+        <SlideHeading
+          title={`${slide.title} · ${playoff.complete ? "who plays whom" : "decided when the bracket matches finish"}`}
+          subtitle={playoff.firstRound}
+        />
+        <div className="grid grid-cols-2 content-start gap-3">
+          {playoff.pairings.map((pairing) => (
+            <div
+              key={pairing.label}
+              className="border-line bg-navy-800 flex min-w-0 flex-col gap-1 rounded-2xl border px-5 py-3"
+            >
+              <span className="font-jetbrains text-green block w-full overflow-hidden text-[14px] font-extrabold tracking-widest text-ellipsis whitespace-nowrap uppercase">
+                {pairing.label}
+                {playoff.complete ? <span className="text-slate"> · {pairing.slot}</span> : null}
+              </span>
+              {playoff.complete ? (
+                [pairing.team1, pairing.team2].map((team) => (
+                  <div
+                    key={team.seed}
+                    className="flex items-center gap-3 text-[22px] leading-snug font-bold"
+                  >
+                    {team.number ? (
+                      <span className="text-green shrink-0">{team.number}</span>
+                    ) : null}
+                    <span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+                      {team.team}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <p className="text-bone text-[24px] leading-snug font-bold">{pairing.slot}</p>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="text-slate flex flex-col gap-0.5 text-[17px] leading-snug">
+          {playoff.later.map((line) => (
+            <p key={line} className="block w-full overflow-hidden text-ellipsis whitespace-nowrap">
+              {line}
+            </p>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (slide.kind === "wildcards") {
+    const signed = (value: number) => `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
+        <SlideHeading title={slide.title} subtitle="Wildcard race" />
+        <div className="border-line bg-navy-800 overflow-hidden rounded-2xl border p-5">
+          <table className="w-full table-fixed">
+            <thead>
+              <tr className="font-jetbrains text-slate text-[14px] tracking-widest uppercase">
+                <th className="w-[44px] pb-2 text-left font-bold">#</th>
+                <th className="pb-2 text-left font-bold">Third in bracket</th>
+                <th className="w-[100px] pb-2 text-right font-bold">W-L</th>
+                <th className="w-[110px] pb-2 text-right font-bold">Win %</th>
+                <th className="w-[170px] pb-2 text-right font-bold">+/- per match</th>
+                <th className="w-[170px] pb-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {slide.wildcards.rows.map((row, index) => (
+                <tr
+                  key={index}
+                  className={cn(
+                    "border-line/60 border-t text-[26px] leading-tight",
+                    row.qualifies ? "text-bone" : "text-slate",
+                  )}
+                >
+                  <td className="py-3 font-bold">{index + 1}</td>
+                  <td className="py-3 font-bold">
+                    <div className="flex items-center gap-3">
+                      {row.number ? (
+                        <span className="text-green shrink-0">{row.number}</span>
+                      ) : null}
+                      <div className="min-w-0 flex-1 text-[23px] leading-snug">
+                        {row.team.split(" / ").map((name, nameIndex) => (
+                          <span
+                            key={nameIndex}
+                            className="block w-full overflow-hidden text-ellipsis whitespace-nowrap"
+                          >
+                            {name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="font-jetbrains py-3 text-right font-extrabold tabular-nums">
+                    {row.wins}-{row.losses}
+                  </td>
+                  <td className="font-jetbrains py-3 text-right tabular-nums">
+                    {row.played > 0 ? `${row.winPct}%` : "—"}
+                  </td>
+                  <td className="font-jetbrains py-3 text-right tabular-nums">
+                    {row.played > 0 ? signed(row.pointDifferentialPerMatch) : "—"}
+                  </td>
+                  <td className="py-3 text-right">
+                    {row.tiedAtCut ? (
+                      <span className="border-coral text-coral font-jetbrains rounded border px-2 py-1 text-[14px] font-extrabold tracking-widest uppercase">
+                        Tied
+                      </span>
+                    ) : row.qualifies ? (
+                      <span className="bg-green text-navy-900 font-jetbrains rounded px-2 py-1 text-[14px] font-extrabold tracking-widest uppercase">
+                        Wildcard
+                      </span>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-slate text-[16px]">
+          Top 2 of each bracket advance, plus the {slide.wildcards.spots} best third-placed teams:
+          win %, then point difference per match. Final once all bracket matches are played.
+        </p>
+      </div>
+    );
+  }
+
   if (slide.kind === "standings") {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">

@@ -27,8 +27,8 @@ import type {
 // for the "any matches at all?" empty state, now that the data isn't
 // one flat array anymore (owner request, 2026-08-15: real per-court
 // queues, not just a single match per court).
-// Scroll layout: reading speed, and the short pause on the courts when
-// the page first opens.
+// Scroll layout: reading speed of the lower panel, and the short pause
+// before it starts moving when the page first opens.
 const TV_SCROLL_PX_PER_SECOND = 45;
 const TV_SCROLL_START_HOLD_MS = 4_000;
 
@@ -193,25 +193,13 @@ export function TournamentTvDisplayClient({
   // one copy's height. Both copies look the same, so nothing jumps and
   // it never stops at a bottom.
   //
-  // The one pause: `slideTurn` changes when a team is called to a court,
-  // which sends the page back to the courts and holds it there — a
-  // called team must be able to see its court.
+  // Owner request (2026-12-05): "why dont we divide it into 3 courts then
+  // below that is up next and so on then it will be steady and the one
+  // who scrolls down repeatively are the schedules and other info." So
+  // only the lower panel scrolls; the courts and Next up never move, and
+  // a team called to a court needs no jump back to see it.
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollCopyRef = useRef<HTMLDivElement>(null);
-  // The height of the scrolling window, so the courts fill exactly one
-  // screenful of it (measured, not a CSS unit: this runs on old TV
-  // browsers).
-  const [scrollWindowPx, setScrollWindowPx] = useState<number | null>(null);
-  useEffect(() => {
-    const element = scrollRef.current;
-    if (layout !== "scroll" || !element) {
-      return;
-    }
-    const measure = () => setScrollWindowPx(element.clientHeight);
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [layout]);
   useEffect(() => {
     if (layout !== "scroll") {
       return;
@@ -222,15 +210,14 @@ export function TournamentTvDisplayClient({
     }
     element.scrollTop = 0;
     let position = 0;
-    const holdUntil =
-      performance.now() + (slideTurn > 0 ? TV_COURTS_SLIDE_MS : TV_SCROLL_START_HOLD_MS);
+    const holdUntil = performance.now() + TV_SCROLL_START_HOLD_MS;
     let last = performance.now();
     const id = window.setInterval(() => {
       const nowMs = performance.now();
       const elapsed = nowMs - last;
       last = nowMs;
       // Where the second copy starts = the height of one full loop. No
-      // second copy (nothing but the courts to show): nothing to scroll.
+      // second copy (no schedules or standings yet): nothing to scroll.
       const loop = scrollCopyRef.current?.offsetTop ?? 0;
       if (loop <= 0 || nowMs < holdUntil) {
         return;
@@ -242,7 +229,7 @@ export function TournamentTvDisplayClient({
       element.scrollTop = position;
     }, 40);
     return () => window.clearInterval(id);
-  }, [layout, slideTurn]);
+  }, [layout]);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const mountedAtRef = useRef(Date.now());
@@ -570,47 +557,49 @@ export function TournamentTvDisplayClient({
           someone watching the venue screen, only who's on court or
           queued up next. */}
       {layout === "scroll" ? (
-        <div
-          ref={scrollRef}
-          className="relative min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto"
-        >
-          {/* Drawn twice when there is more than the courts to show, so
-              the scroll can loop without a visible jump (see the scroll
-              effect). The second copy is a picture of the first for
-              sighted viewers only. */}
-          {(slides.length > 1 ? [0, 1] : [0]).map((copy) => (
-            <div
-              key={copy}
-              ref={copy === 1 ? scrollCopyRef : undefined}
-              aria-hidden={copy === 1}
-              className="flex flex-col gap-10 pb-10"
-            >
-              {/* The first screenful is exactly the courts screen. */}
+        <>
+          {/* Steady top: the courts side by side, then Next up. */}
+          <div
+            className="grid shrink-0 grid-cols-1 gap-3 sm:[grid-template-columns:repeat(var(--courts),minmax(0,1fr))]"
+            style={{ "--courts": Math.max(1, data.courts.length) } as React.CSSProperties}
+          >
+            {data.courts.map((court) => (
+              <CourtColumn
+                key={court.courtName}
+                courtName={court.courtName}
+                matches={court.matches}
+              />
+            ))}
+          </div>
+          <div className="shrink-0">
+            <NextUpRow staged={data.staged} unscheduled={data.unscheduled} />
+          </div>
+          {/* The only part that moves: results, standings, schedules. */}
+          <div
+            ref={scrollRef}
+            className="border-line relative min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto border-t pt-4"
+          >
+            {/* Drawn twice so the scroll can loop without a visible jump
+                (see the scroll effect). The second copy is a picture of
+                the first for sighted viewers only. */}
+            {(slides.length > 1 ? [0, 1] : []).map((copy) => (
               <div
-                className="flex shrink-0 flex-col gap-6"
-                style={{ height: scrollWindowPx ?? "80dvh" }}
+                key={copy}
+                ref={copy === 1 ? scrollCopyRef : undefined}
+                aria-hidden={copy === 1}
+                className="flex flex-col gap-10 pb-10"
               >
-                <div className="flex min-h-0 flex-1 flex-col gap-4">
-                  {data.courts.map((court) => (
-                    <CourtCard
-                      key={court.courtName}
-                      courtName={court.courtName}
-                      matches={court.matches}
-                    />
-                  ))}
-                </div>
-                <NextUpRow staged={data.staged} unscheduled={data.unscheduled} />
+                {slides.map((entry, index) =>
+                  entry.kind === "courts" ? null : (
+                    <div key={index} className="flex shrink-0 flex-col">
+                      <TournamentTvBoardSlide slide={entry} />
+                    </div>
+                  ),
+                )}
               </div>
-              {slides.map((entry, index) =>
-                entry.kind === "courts" ? null : (
-                  <div key={index} className="flex shrink-0 flex-col">
-                    <TournamentTvBoardSlide slide={entry} />
-                  </div>
-                ),
-              )}
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        </>
       ) : slide.kind !== "courts" ? (
         <TournamentTvBoardSlide slide={slide} />
       ) : data.courts.length === 0 ? (
@@ -876,6 +865,126 @@ function CourtCard({
           </span>
         )}
       </div>
+    </div>
+  );
+}
+
+// Owner request (2026-12-05): "since the 1 horizontal line for court1
+// is so long and the scores are quite far. why dont we divide it into 3
+// courts" — one court as a narrow upright card, three side by side. In
+// a narrow card the score cannot drift away from the names: each team is
+// its two players (one per line) with its score tile right beside them.
+// Used by the scroll layout only; /tourtv keeps the full-width rows.
+//
+// Fixed px with an ellipsis on every name, never vw/dvh (the lesson of
+// 2026-08-15, see TeamsLine).
+function CourtColumn({
+  courtName,
+  matches,
+}: {
+  courtName: string;
+  matches: TournamentDisplayMatch[];
+}) {
+  const [current] = matches;
+  const badge = current ? queueBadge(current) : null;
+  const showScore = current ? current.status === "IN_PROGRESS" && current.scores.length > 0 : false;
+
+  return (
+    <div className="border-green/60 bg-navy-800 flex min-w-0 flex-col gap-2 rounded-2xl border-2 px-4 py-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-jetbrains text-[20px] leading-none font-extrabold tracking-widest uppercase">
+          {courtName}
+        </span>
+        <span className="flex shrink-0 items-center gap-2">
+          {current && current.status === "SCHEDULED" && matchTime(current) ? (
+            <span className="font-jetbrains text-slate text-sm font-bold">
+              {matchTime(current)}
+            </span>
+          ) : null}
+          {badge ? (
+            <span
+              className={
+                badge.tone === "now"
+                  ? "bg-green/15 text-green rounded-full px-2 py-0.5 text-xs font-semibold uppercase"
+                  : "bg-court-blue/15 text-court-blue rounded-full px-2 py-0.5 text-xs font-semibold uppercase"
+              }
+            >
+              {badge.label}
+            </span>
+          ) : null}
+        </span>
+      </div>
+
+      {current ? (
+        <>
+          <span className="text-slate block w-full overflow-hidden text-[13px] leading-tight text-ellipsis whitespace-nowrap">
+            {current.categoryLabel}
+          </span>
+          {/* One grid for both teams: number, names, score. The names
+              column is only as wide as the longer pair, so the score
+              tiles sit right beside the names and line up under each
+              other, however wide the card is. */}
+          <div
+            className={cn(
+              "grid min-w-0 items-center justify-start gap-x-3 gap-y-2.5",
+              showScore
+                ? "grid-cols-[auto_minmax(0,auto)_auto]"
+                : "grid-cols-[auto_minmax(0,auto)]",
+            )}
+          >
+            {([current.team1, current.team2] as const).map((team, index) => (
+              <div key={index} className="contents">
+                <span className="text-green min-w-[26px] text-[17px] leading-none font-bold 2xl:min-w-[30px] 2xl:text-[20px]">
+                  {team.number ?? ""}
+                </span>
+                {/* Sized by the SCREEN's width class (px breakpoints — not vw,
+                    which is banned here): a 720p TV gets a size that
+                    still fits a long name beside the score. */}
+                <div className="min-w-0 text-[19px] leading-[1.2] font-bold 2xl:text-[22px]">
+                  {team.names.map((name, nameIndex) => (
+                    <span
+                      key={nameIndex}
+                      className="block w-full overflow-hidden text-ellipsis whitespace-nowrap"
+                    >
+                      {name}
+                    </span>
+                  ))}
+                </div>
+                {showScore ? (
+                  <span className="flex shrink-0 items-center gap-1.5 pl-1 leading-none tabular-nums 2xl:gap-2 2xl:pl-2">
+                    {current.scores.slice(0, -1).map((game, gameIndex) => (
+                      <span
+                        key={gameIndex}
+                        className="font-display text-slate text-[24px] font-bold"
+                      >
+                        {game[index]}
+                      </span>
+                    ))}
+                    <span className="bg-bone text-navy-900 font-display min-w-[50px] rounded-lg px-1.5 py-1 text-center text-[38px] font-extrabold 2xl:min-w-[60px] 2xl:px-2 2xl:text-[44px]">
+                      {current.scores[current.scores.length - 1][index]}
+                    </span>
+                    <span
+                      className={cn(
+                        // Fixed width for two dots, so nothing moves
+                        // when the serve passes to the second server.
+                        "w-[22px] text-left text-[11px] whitespace-nowrap 2xl:w-[26px] 2xl:text-[13px]",
+                        current.servingTeam === index ? "text-green" : "text-transparent",
+                      )}
+                      aria-hidden="true"
+                    >
+                      {current.servingTeam === index ? (current.servingDots ?? "●") : "●"}
+                    </span>
+                  </span>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <span className="text-green flex flex-1 items-center justify-center py-6 text-[40px] leading-none font-extrabold uppercase">
+          Available
+        </span>
+      )}
     </div>
   );
 }

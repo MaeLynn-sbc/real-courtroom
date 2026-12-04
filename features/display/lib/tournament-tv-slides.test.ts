@@ -22,6 +22,7 @@ const row = { team: "A / B", number: null, played: 0, wins: 0, losses: 0, pointD
 const board: TournamentDisplayCategoryBoard = {
   id: "cat",
   name: "Mixed Doubles",
+  wildcards: null,
   standings: [
     { label: "A", rows: [row] },
     { label: "B", rows: [row] },
@@ -74,5 +75,36 @@ describe("buildTvSlides", () => {
   it("rotates courts and results even before any board exists", () => {
     const results = matches(1, "done").map((match) => ({ ...match, label: "Mixed Doubles" }));
     expect(buildTvSlides([], results).map((slide) => slide.kind)).toEqual(["courts", "results"]);
+  });
+});
+
+describe("wildcard race", () => {
+  it("gets its own screen straight after the standings", () => {
+    const wildcards = {
+      spots: 2,
+      rows: [
+        {
+          team: "A / B",
+          number: "3a",
+          bracket: "A",
+          played: 4,
+          wins: 3,
+          losses: 1,
+          winPct: 75,
+          pointDifferentialPerMatch: 1.5,
+          qualifies: true,
+          tiedAtCut: false,
+        },
+      ],
+    };
+    const kinds = buildTvSlides([{ ...board, wildcards }])
+      .filter((slide) => slide.kind !== "courts")
+      .map((slide) => slide.kind);
+    const lastStandings = kinds.lastIndexOf("standings");
+    expect(kinds[lastStandings + 1]).toBe("wildcards");
+  });
+
+  it("is left out when the category has none", () => {
+    expect(buildTvSlides([board]).some((slide) => slide.kind === "wildcards")).toBe(false);
   });
 });

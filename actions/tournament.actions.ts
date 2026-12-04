@@ -38,7 +38,11 @@ import {
   type UpdateTournamentSlugInput,
   type UpdateTournamentStatusInput,
 } from "@/features/tournaments/schemas/tournament.schema";
-import { requireEmployee, requireEmployeeWithOpenShift, requirePermission } from "@/lib/action-auth";
+import {
+  requireEmployee,
+  requireEmployeeWithOpenShift,
+  requirePermission,
+} from "@/lib/action-auth";
 import { toActionError } from "@/lib/errors";
 import { matchService } from "@/services/tournaments/match.service";
 import { parseMatchSettings } from "@/services/tournaments/match-settings";
@@ -269,7 +273,9 @@ export async function uploadTournamentLogoAction(
   }
 }
 
-export async function removeTournamentLogoAction(tournamentId: string): Promise<TournamentActionState> {
+export async function removeTournamentLogoAction(
+  tournamentId: string,
+): Promise<TournamentActionState> {
   const authz = await requireTournamentsManage();
   if (!authz.ok) {
     return { error: authz.error };
@@ -516,7 +522,11 @@ export async function updateRegistrationPlayerNamesAction(
   }
 
   try {
-    await tournamentService.updateRegistrationPlayerNames(registrationId, parsed.data, authz.userId);
+    await tournamentService.updateRegistrationPlayerNames(
+      registrationId,
+      parsed.data,
+      authz.userId,
+    );
     revalidateCategory(tournamentId, categoryId);
     return { error: null };
   } catch (error) {
@@ -571,7 +581,12 @@ export async function setTeamPoolAction(
   }
 
   try {
-    await tournamentService.setTeamPool(categoryId, parsed.data.teamId, parsed.data.poolLabel, authz.userId);
+    await tournamentService.setTeamPool(
+      categoryId,
+      parsed.data.teamId,
+      parsed.data.poolLabel,
+      authz.userId,
+    );
     revalidateCategory(tournamentId, categoryId);
     return { error: null };
   } catch (error) {
@@ -612,7 +627,10 @@ export async function correctTeamPoolAssignmentAction(
     return { error: null };
   } catch (error) {
     return {
-      error: toActionError(error, { action: "correctTeamPoolAssignmentAction", userId: authz.userId }),
+      error: toActionError(error, {
+        action: "correctTeamPoolAssignmentAction",
+        userId: authz.userId,
+      }),
     };
   }
 }
@@ -846,7 +864,10 @@ export async function setTournamentUmpireCodeAction(
     return { error: null };
   } catch (error) {
     return {
-      error: toActionError(error, { action: "setTournamentUmpireCodeAction", userId: authz.userId }),
+      error: toActionError(error, {
+        action: "setTournamentUmpireCodeAction",
+        userId: authz.userId,
+      }),
     };
   }
 }
@@ -868,7 +889,9 @@ function parseVenueDateTime(value: unknown): Date | null {
 // as there are courts.
 export async function autoAssignMatchTimesAction(
   tournamentId: string,
-  input: { startAt: string; minutesPerMatch: number; courtCount: number },
+  // categoryId: only that category's matches are timed (owner request,
+  // 2026-12-04). Left out, every category is — the original behaviour.
+  input: { startAt: string; minutesPerMatch: number; courtCount: number; categoryId?: string },
 ): Promise<TournamentActionState & { count?: number }> {
   const authz = await requireTournamentsManage();
   if (!authz.ok) {
@@ -893,6 +916,7 @@ export async function autoAssignMatchTimesAction(
       tournamentId,
       { startAt, minutesPerMatch, courtCount },
       authz.userId,
+      typeof input.categoryId === "string" && input.categoryId ? input.categoryId : undefined,
     );
     revalidateTournament(tournamentId);
     return { error: null, count: result.count };

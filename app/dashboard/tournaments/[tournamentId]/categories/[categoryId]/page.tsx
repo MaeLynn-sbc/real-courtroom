@@ -16,10 +16,14 @@ import { PoolAssignmentForm } from "@/features/tournaments/components/pool-assig
 import { RegistrationForm } from "@/features/tournaments/components/registration-form";
 import { RegistrationList } from "@/features/tournaments/components/registration-list";
 import { StandingsTable } from "@/features/tournaments/components/standings-table";
+import { WildcardRaceTable } from "@/features/tournaments/components/wildcard-race-table";
 import { saleService } from "@/services/sales/sale.service";
 import { formatTeamPoolNumber } from "@/services/tournaments/bracket-generator";
 import { matchService } from "@/services/tournaments/match.service";
 import { standingsService } from "@/services/tournaments/standings.service";
+import { parseMatchSettings } from "@/services/tournaments/match-settings";
+import { categoryRules, playoffPicture } from "@/services/tournaments/playoff-picture";
+import { calculateWildcardRace } from "@/services/tournaments/wildcards";
 import { tournamentService } from "@/services/tournaments/tournament.service";
 
 const FORMAT_LABELS: Record<string, string> = {
@@ -128,6 +132,22 @@ export default async function CategoryDetailPage({ params }: CategoryDetailPageP
   const bracketGenerated = matches.length > 0;
   const confirmedCount = category.registrations.filter((r) => r.status === "CONFIRMED").length;
   const isRoundRobin = category.format === "ROUND_ROBIN";
+
+  // Owner request (2026-12-04): who currently holds the wildcard places.
+  // Null unless the category's bracket count leaves places to fill
+  // (3 brackets → 2 wildcards).
+  const wildcardRace =
+    standings.format === "ROUND_ROBIN" ? calculateWildcardRace(standings.rows) : null;
+  const picture = standings.format === "ROUND_ROBIN" ? playoffPicture(standings.rows) : null;
+  const categoryRuleLines =
+    standings.format === "ROUND_ROBIN"
+      ? categoryRules({
+          poolCount: new Set(
+            standings.rows.map((row) => row.poolLabel).filter((label) => label !== null),
+          ).size,
+          formats: parseMatchSettings(category.tournament.matchSettings).formats,
+        })
+      : [];
 
   return (
     <div className="flex flex-col gap-8">
@@ -247,6 +267,68 @@ export default async function CategoryDetailPage({ params }: CategoryDetailPageP
           teamPoolNumbers={teamPoolNumbers}
         />
       </section>
+
+      {categoryRuleLines.length > 0 ? (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-medium">How this category works</h2>
+          <p className="text-muted-foreground text-sm">
+            The short rules, for when players ask. Players see the same list on the phone page.
+          </p>
+          <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">
+            {categoryRuleLines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {picture ? (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-medium">
+            {picture.firstRound}: who plays whom
+            {picture.complete ? "" : " (as it stands — bracket matches still to play)"}
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {picture.pairings.map((pairing) => (
+              <div key={pairing.label} className="rounded-lg border p-3 text-sm">
+                <p className="text-muted-foreground mb-1 text-xs font-semibold uppercase">
+                  {pairing.label}
+                </p>
+                <p className="text-muted-foreground mb-1 text-xs">{pairing.slot}</p>
+                {[pairing.team1, pairing.team2].map((seed) => (
+                  <p key={seed.teamId} className="py-0.5">
+                    <span className="font-medium">
+                      {teamPoolNumbers[seed.teamId] ? `${teamPoolNumbers[seed.teamId]}. ` : ""}
+                      {teamNames[seed.teamId] ?? "Unknown team"}
+                    </span>
+                    <span className="text-muted-foreground"> — {seed.via}</span>
+                  </p>
+                ))}
+              </div>
+            ))}
+          </div>
+          <ul className="text-muted-foreground flex flex-col gap-1 text-sm">
+            {picture.later.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <p className="text-muted-foreground text-sm">
+            The system works this out but does not create the playoff matches. Add them under
+            Matches with the stage set to Quarterfinal or Semifinal.
+          </p>
+        </section>
+      ) : null}
+
+      {wildcardRace ? (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-medium">Wildcard race</h2>
+          <WildcardRaceTable
+            race={wildcardRace}
+            teamNames={teamNames}
+            teamPoolNumbers={teamPoolNumbers}
+          />
+        </section>
+      ) : null}
     </div>
   );
 }

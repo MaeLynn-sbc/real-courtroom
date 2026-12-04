@@ -96,12 +96,19 @@ function TimeRow({ tournamentId, item }: { tournamentId: string; item: MatchTime
 // estimates shown to players — they don't assign a court or call anyone.
 export function TournamentMatchTimes({
   tournamentId,
+  categoryId,
+  categoryName,
   defaultStart,
   defaultMinutes,
   defaultCourtCount,
   items,
 }: {
   tournamentId: string;
+  // The one category this block times (owner request, 2026-12-04:
+  // "separate the matches per category"). Its button never touches
+  // another category's matches.
+  categoryId: string;
+  categoryName: string;
   defaultStart: string;
   // From the tournament's Match settings.
   defaultMinutes: number;
@@ -121,13 +128,14 @@ export function TournamentMatchTimes({
     if (
       hasTimes &&
       !window.confirm(
-        "Replace the times of every match that hasn't started yet?\n\nTimes you edited by hand will be overwritten. Matches being played or already finished are not touched.",
+        `Replace the times of every ${categoryName} match that hasn't started yet?\n\nTimes you edited by hand will be overwritten. Matches being played or already finished, and other categories, are not touched.`,
       )
     ) {
       return;
     }
     startTransition(async () => {
       const result = await autoAssignMatchTimesAction(tournamentId, {
+        categoryId,
         startAt,
         minutesPerMatch: Number(minutes),
         courtCount: Number(courts),
@@ -153,9 +161,9 @@ export function TournamentMatchTimes({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="match-times-start">First match starts</Label>
+          <Label htmlFor={`match-times-start-${categoryId}`}>First match starts</Label>
           <Input
-            id="match-times-start"
+            id={`match-times-start-${categoryId}`}
             type="datetime-local"
             value={startAt}
             onChange={(event) => setStartAt(event.target.value)}
@@ -164,9 +172,9 @@ export function TournamentMatchTimes({
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="match-times-minutes">Minutes per match</Label>
+          <Label htmlFor={`match-times-minutes-${categoryId}`}>Minutes per match</Label>
           <Input
-            id="match-times-minutes"
+            id={`match-times-minutes-${categoryId}`}
             type="number"
             min={5}
             max={180}
@@ -177,9 +185,9 @@ export function TournamentMatchTimes({
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="match-times-courts">Courts in use</Label>
+          <Label htmlFor={`match-times-courts-${categoryId}`}>Courts in use</Label>
           <Input
-            id="match-times-courts"
+            id={`match-times-courts-${categoryId}`}
             type="number"
             min={1}
             max={20}

@@ -7,7 +7,9 @@ import { PublicLiveNow } from "@/features/tournaments/components/public-live-now
 import { PublicLiveRefresh } from "@/features/tournaments/components/public-live-refresh";
 import { PublicStandingsTable } from "@/features/tournaments/components/public-standings-table";
 import { formatTeamPoolNumber } from "@/services/tournaments/bracket-generator";
+import { parseMatchSettings } from "@/services/tournaments/match-settings";
 import { matchService } from "@/services/tournaments/match.service";
+import { categoryRules } from "@/services/tournaments/playoff-picture";
 import { standingsService } from "@/services/tournaments/standings.service";
 import { tournamentService } from "@/services/tournaments/tournament.service";
 
@@ -165,6 +167,25 @@ export async function PublicTournamentView({
                 <p className="font-jetbrains text-slate mt-1 text-[11px] tracking-[0.14em] uppercase">
                   {FORMAT_LABELS[category.format] ?? category.format}
                 </p>
+                {standings.format === "ROUND_ROBIN" ? (
+                  <details className="border-line bg-navy-800 mt-4 max-w-3xl rounded-xl border px-4 py-3">
+                    <summary className="font-jetbrains text-bone cursor-pointer text-[11px] font-bold tracking-[0.18em] uppercase">
+                      How it works · rules
+                    </summary>
+                    <ul className="text-slate mt-3 flex list-disc flex-col gap-1.5 pl-5 text-sm">
+                      {categoryRules({
+                        poolCount: new Set(
+                          standings.rows
+                            .map((row) => row.poolLabel)
+                            .filter((label) => label !== null),
+                        ).size,
+                        formats: parseMatchSettings(tournament.matchSettings).formats,
+                      }).map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : null}
 
                 <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1.4fr_1fr]">
                   <div>

@@ -1,8 +1,10 @@
 import type {
   TournamentDisplayBoardMatch,
   TournamentDisplayCategoryBoard,
+  TournamentDisplayPlayoff,
   TournamentDisplayResult,
   TournamentDisplayStandingRow,
+  TournamentDisplayWildcards,
 } from "@/services/display/tournament-display.service";
 
 // Owner request (2026-12-02): "we only have 1 tv and small 1 … i want
@@ -38,6 +40,12 @@ export type TvSlide =
       title: string;
       pools: { label: string | null; rows: TournamentDisplayStandingRow[] }[];
     }
+  // Owner request (2026-12-04): the third-placed teams ranked for the
+  // wildcard places, straight after the standings they come from.
+  | { kind: "wildcards"; title: string; wildcards: TournamentDisplayWildcards }
+  // Owner request (2026-12-04): the quarterfinals (or semifinals) as the
+  // standings stand, and the road from there to the final.
+  | { kind: "playoff"; title: string; playoff: TournamentDisplayPlayoff }
   // One long list (a pool's matches), laid out in two columns.
   | { kind: "matches"; title: string; subtitle: string; matches: TournamentDisplayBoardMatch[] }
   // Short lists side by side — the knockout rounds, left to right.
@@ -62,6 +70,14 @@ function boardSlides(board: TournamentDisplayCategoryBoard): TvSlide[] {
     board.standings.filter((pool) => pool.rows.length > 0),
     POOLS_PER_SLIDE,
   ).forEach((pools) => slides.push({ kind: "standings", title: board.name, pools }));
+  // `?.`: a screen still running the previous version of the feed has
+  // no such field.
+  if (board.wildcards?.rows.length) {
+    slides.push({ kind: "wildcards", title: board.name, wildcards: board.wildcards });
+  }
+  if (board.playoff) {
+    slides.push({ kind: "playoff", title: board.name, playoff: board.playoff });
+  }
 
   let columns: TvMatchColumn[] = [];
   const flushColumns = () => {

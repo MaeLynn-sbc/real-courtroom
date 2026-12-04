@@ -4,6 +4,13 @@ import { courtService } from "@/services/court/court.service";
 import { STAGE_LABELS } from "@/lib/match-stage";
 import { formatTeamPoolNumber } from "@/services/tournaments/bracket-generator";
 import { standingsService } from "@/services/tournaments/standings.service";
+import { parseMatchSettings } from "@/services/tournaments/match-settings";
+import {
+  categoryRules,
+  playoffPicture,
+  type PlayoffSeed,
+} from "@/services/tournaments/playoff-picture";
+import { calculateWildcardRace } from "@/services/tournaments/wildcards";
 import { readLiveState, serverDots } from "@/services/tournaments/umpire-scoring";
 
 // Owner request (2026-08-09): a TV display for tournaments (/tourtv),
@@ -95,12 +102,64 @@ export interface TournamentDisplayResult extends TournamentDisplayBoardMatch {
 
 export const TV_RECENT_RESULTS = 5;
 
+// Owner request (2026-12-04): the wildcard race, for the TV and the
+// phone page.
+export interface TournamentDisplayWildcardRow {
+  team: string;
+  number: string | null;
+  bracket: string;
+  played: number;
+  wins: number;
+  losses: number;
+  /** Whole percent, 0–100. */
+  winPct: number;
+  pointDifferentialPerMatch: number;
+  qualifies: boolean;
+  tiedAtCut: boolean;
+}
+
+export interface TournamentDisplayPlayoffTeam {
+  seed: number;
+  team: string;
+  number: string | null;
+  /** "1st in Bracket A", "Wildcard (3rd in Bracket B)". */
+  via: string;
+}
+
+export interface TournamentDisplayPlayoff {
+  /** False while bracket matches are still to be played. */
+  complete: boolean;
+  firstRound: string;
+  pairings: {
+    label: string;
+    /** The slot in words: "Best bracket winner v a wildcard". */
+    slot: string;
+    team1: TournamentDisplayPlayoffTeam;
+    team2: TournamentDisplayPlayoffTeam;
+  }[];
+  later: string[];
+}
+
+export interface TournamentDisplayWildcards {
+  spots: number;
+  rows: TournamentDisplayWildcardRow[];
+}
+
 export interface TournamentDisplayCategoryBoard {
   id: string;
   name: string;
   // One entry per pool (label null = the category has no pools). Empty
   // for a knockout category — its bracket IS its standing.
   standings: { label: string | null; rows: TournamentDisplayStandingRow[] }[];
+  // The third-placed teams ranked for the wildcard places; null when
+  // the category has none (see services/tournaments/wildcards.ts).
+  wildcards: TournamentDisplayWildcards | null;
+  // Owner request (2026-12-04): the short rules of the category, one
+  // sentence each, and who meets whom in the playoff as the standings
+  // stand. See services/tournaments/playoff-picture.ts. Both optional
+  // for a screen still holding the previous version of the feed.
+  rules?: string[];
+  playoff?: TournamentDisplayPlayoff | null;
   // "Pool A", "Round 1", "Semifinal" … in playing order.
   groups: { label: string; playoff: boolean; matches: TournamentDisplayBoardMatch[] }[];
 }
@@ -442,6 +501,7 @@ export class TournamentDisplayService {
       where: { tournamentId, deletedAt: null },
       orderBy: { createdAt: "asc" },
       include: {
+        tournament: { select: { matchSettings: true } },
         registrations: {
           select: {
             teamId: true,
@@ -504,6 +564,64 @@ export class TournamentDisplayService {
         }
       }
 
+      const race = result.format === "ROUND_ROBIN" ? calculateWildcardRace(result.rows) : null;
+      const wildcards: TournamentDisplayWildcards | null = race
+        ? {
+            spots: race.spots,
+            rows: race.rows.map((row) => ({
+              team: nameOf(row.teamId),
+              number: teamNumbers.get(row.teamId) ?? null,
+              bracket: row.poolLabel,
+              played: row.played,
+              wins: row.wins,
+              losses: row.losses,
+              winPct: Math.round(row.winPct * 100),
+              pointDifferentialPerMatch: Math.round(row.pointDifferentialPerMatch * 10) / 10,
+              qualifies: row.qualifies,
+              tiedAtCut: row.tiedAtCut,
+            })),
+          }
+        : null;
+
+      // Rules and playoff picture: round robin only (a knockout
+      // category's bracket already is its road to the final).
+      const poolCount = new Set(
+        result.format === "ROUND_ROBIN"
+          ? result.rows.map((row) => row.poolLabel).filter((label) => label !== null)
+          : [],
+      ).size;
+      const rules =
+        result.format === "ROUND_ROBIN"
+          ? categoryRules({
+              poolCount,
+              formats: parseMatchSettings(category.tournament.matchSettings).formats,
+            })
+          : [];
+      const picture = result.format === "ROUND_ROBIN" ? playoffPicture(result.rows) : null;
+      const playoffTeam = (seed: PlayoffSeed): TournamentDisplayPlayoffTeam => ({
+        seed: seed.seed,
+        team: nameOf(seed.teamId),
+        number: teamNumbers.get(seed.teamId) ?? null,
+        via: seed.via,
+      });
+      // Once the real playoff matches exist they are the truth; the
+      // worked-out picture steps aside.
+      const hasPlayoffMatches = category.matches.some((match) => match.stage !== null);
+      const playoff: TournamentDisplayPlayoff | null =
+        picture && !hasPlayoffMatches
+          ? {
+              complete: picture.complete,
+              firstRound: picture.firstRound,
+              pairings: picture.pairings.map((pairing) => ({
+                label: pairing.label,
+                slot: pairing.slot,
+                team1: playoffTeam(pairing.team1),
+                team2: playoffTeam(pairing.team2),
+              })),
+              later: picture.later,
+            }
+          : null;
+
       const isRoundRobin = category.format === "ROUND_ROBIN";
       const groups: TournamentDisplayCategoryBoard["groups"] = [];
       for (const match of category.matches) {
@@ -542,7 +660,15 @@ export class TournamentDisplayService {
             : a.label.localeCompare(b.label, undefined, { numeric: true })),
       );
 
-      boards.push({ id: category.id, name: category.name, standings, groups });
+      boards.push({
+        id: category.id,
+        name: category.name,
+        standings,
+        wildcards,
+        rules,
+        playoff,
+        groups,
+      });
     }
     return boards;
   }

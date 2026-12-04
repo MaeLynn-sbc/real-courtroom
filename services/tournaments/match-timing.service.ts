@@ -96,9 +96,14 @@ export class MatchTimingService {
     tournamentId: string,
     options: TimingOptions,
     actorUserId: string,
+    // Only this category's matches (it must belong to the tournament —
+    // the tournamentCategory filter below still applies). Undefined:
+    // every category.
+    categoryId?: string,
   ): Promise<{ count: number; lastStartAt: Date | null }> {
     const matches = await prisma.match.findMany({
       where: {
+        ...(categoryId ? { tournamentCategoryId: categoryId } : {}),
         tournamentCategory: { tournamentId, deletedAt: null },
         team2Id: { not: null },
         status: "SCHEDULED",
@@ -140,6 +145,7 @@ export class MatchTimingService {
         startAt: options.startAt,
         minutesPerMatch: options.minutesPerMatch,
         courtCount: options.courtCount,
+        categoryId: categoryId ?? null,
         matches: plan.length,
       },
     );

@@ -170,24 +170,56 @@ export default async function TournamentDetailPage({ params }: TournamentDetailP
         <h2 className="text-lg font-medium">Match times</h2>
         <p className="text-muted-foreground text-sm">
           The estimated start time of each match — shown on the public page, in the umpire app and
-          on /tourtv. Fill them all in one go, then change any single match by hand.
+          on /tourtv. Each category has its own start time: fill a category in one go, then change
+          any single match by hand.
         </p>
-        <TournamentMatchTimes
-          tournamentId={tournament.id}
-          defaultStart={toDateTimeInputValue(firstMatchDefault)}
-          key={matchSettings.minutesPerMatch}
-          defaultMinutes={matchSettings.minutesPerMatch}
-          defaultCourtCount={Math.max(1, courts.length)}
-          items={upcomingMatches.map((match) => ({
-            id: match.id,
-            label: `${match.categoryName} · ${matchRoundLabel(match)}`,
-            team1: match.team1,
-            team2: match.team2,
-            courtName: match.courtName,
-            isLive: match.status === "IN_PROGRESS",
-            time: match.scheduledAt ? toDateTimeInputValue(match.scheduledAt) : "",
-          }))}
-        />
+        {/* Owner request (2026-12-04): "when setting the time start
+            separate the matches per category" — each category plays at
+            its own hour (Men 9 AM, Mixed 1 PM, Women the next day), so
+            each gets its own start time, button and list. */}
+        {upcomingMatches.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            No matches to time yet. Create the matchups in each category first, then come back here.
+          </p>
+        ) : (
+          tournament.categories
+            .map((category) => ({
+              category,
+              matches: upcomingMatches.filter((match) => match.categoryId === category.id),
+            }))
+            .filter(({ matches }) => matches.length > 0)
+            .map(({ category, matches }) => {
+              // Start from the category's own earliest time when it has
+              // one, so pressing the button again doesn't move its day.
+              const earliest = matches
+                .map((match) => match.scheduledAt)
+                .filter((time): time is Date => time !== null)
+                .sort((a, b) => a.getTime() - b.getTime())[0];
+              return (
+                <div key={category.id} className="flex flex-col gap-3 rounded-xl border p-4">
+                  <h3 className="text-base font-semibold">{category.name}</h3>
+                  <TournamentMatchTimes
+                    tournamentId={tournament.id}
+                    categoryId={category.id}
+                    categoryName={category.name}
+                    defaultStart={toDateTimeInputValue(earliest ?? firstMatchDefault)}
+                    key={`${category.id}-${matchSettings.minutesPerMatch}`}
+                    defaultMinutes={matchSettings.minutesPerMatch}
+                    defaultCourtCount={Math.max(1, courts.length)}
+                    items={matches.map((match) => ({
+                      id: match.id,
+                      label: matchRoundLabel(match),
+                      team1: match.team1,
+                      team2: match.team2,
+                      courtName: match.courtName,
+                      isLive: match.status === "IN_PROGRESS",
+                      time: match.scheduledAt ? toDateTimeInputValue(match.scheduledAt) : "",
+                    }))}
+                  />
+                </div>
+              );
+            })
+        )}
       </section>
 
       <section className="flex flex-col gap-3">

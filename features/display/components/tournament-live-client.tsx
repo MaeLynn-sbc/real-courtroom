@@ -278,6 +278,19 @@ function CategorySection({
     <section className="flex flex-col gap-3">
       <SectionTitle id={`category-${index}`}>{board.name}</SectionTitle>
 
+      {board.rules?.length ? (
+        <details className="bg-navy-800 border-line rounded-xl border p-3.5">
+          <summary className="font-jetbrains text-bone cursor-pointer text-xs font-extrabold tracking-widest uppercase">
+            How it works · rules
+          </summary>
+          <ul className="text-slate mt-2 flex list-disc flex-col gap-1.5 pl-4 text-[13px] leading-snug">
+            {board.rules.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+
       {pools.map((pool) => (
         <div key={pool.label ?? "all"} className="bg-navy-800 border-line rounded-xl border p-3.5">
           <h3 className="font-jetbrains text-bone mb-2 text-xs font-extrabold tracking-widest uppercase">
@@ -318,6 +331,114 @@ function CategorySection({
           </table>
         </div>
       ))}
+
+      {board.playoff ? (
+        <div className="bg-navy-800 border-line rounded-xl border p-3.5">
+          <h3 className="font-jetbrains text-bone mb-1 text-xs font-extrabold tracking-widest uppercase">
+            {board.playoff.firstRound} ·{" "}
+            {board.playoff.complete ? "who plays whom" : "how they are paired"}
+          </h3>
+          {board.playoff.complete ? null : (
+            <p className="text-slate mb-2 text-[12px] leading-snug">
+              The teams are filled in when every bracket match is finished.
+            </p>
+          )}
+          {board.playoff.pairings.map((pairing) => (
+            <div key={pairing.label} className="border-line border-t py-2">
+              <p className="font-jetbrains text-green text-[10px] font-bold tracking-widest uppercase">
+                {pairing.label}
+              </p>
+              <p
+                className={
+                  board.playoff?.complete
+                    ? "text-slate text-[11px]"
+                    : "text-bone text-[14px] leading-snug font-semibold"
+                }
+              >
+                {pairing.slot}
+              </p>
+              {board.playoff?.complete
+                ? [pairing.team1, pairing.team2].map((team) => (
+                    <div key={team.seed} className="mt-1">
+                      <p className="text-bone text-[14px] leading-snug font-semibold break-words">
+                        {team.number ? (
+                          <span className="text-green mr-1.5">{team.number}</span>
+                        ) : null}
+                        {team.team}
+                      </p>
+                      <p className="text-slate text-[11px]">{team.via}</p>
+                    </div>
+                  ))
+                : null}
+            </div>
+          ))}
+          <div className="border-line border-t pt-2">
+            {board.playoff.later.map((line) => (
+              <p key={line} className="text-slate text-[12px] leading-snug">
+                {line}
+              </p>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {board.wildcards?.rows.length ? (
+        <div className="bg-navy-800 border-line rounded-xl border p-3.5">
+          <h3 className="font-jetbrains text-bone mb-1 text-xs font-extrabold tracking-widest uppercase">
+            Wildcard race
+          </h3>
+          <p className="text-slate mb-2 text-[12px] leading-snug">
+            Top 2 of each bracket advance, plus the {board.wildcards.spots} best third-placed teams:
+            win %, then point difference per match.
+          </p>
+          <table className="w-full text-[14px]">
+            <thead>
+              <tr className="font-jetbrains text-slate text-[10px] tracking-widest uppercase">
+                <th className="w-6 pb-1 text-left font-bold">#</th>
+                <th className="pb-1 text-left font-bold">Third in bracket</th>
+                <th className="w-10 pb-1 text-right font-bold">W-L</th>
+                <th className="w-11 pb-1 text-right font-bold">Win</th>
+                <th className="w-11 pb-1 text-right font-bold">+/-</th>
+              </tr>
+            </thead>
+            <tbody>
+              {board.wildcards.rows.map((row, rowIndex) => (
+                <tr key={rowIndex} className="border-line border-t align-top">
+                  <td className="text-slate py-1.5 font-bold">{rowIndex + 1}</td>
+                  <td
+                    className={`py-1.5 leading-snug font-semibold break-words ${
+                      row.qualifies ? "text-bone" : "text-slate"
+                    }`}
+                  >
+                    {row.number ? <span className="text-green mr-1.5">{row.number}</span> : null}
+                    {row.team}
+                    {row.tiedAtCut ? (
+                      <span className="border-coral text-coral font-jetbrains ml-1.5 rounded border px-1 py-0.5 text-[9px] font-extrabold tracking-widest uppercase">
+                        Tied
+                      </span>
+                    ) : row.qualifies ? (
+                      <span className="bg-green text-navy-900 font-jetbrains ml-1.5 rounded px-1 py-0.5 text-[9px] font-extrabold tracking-widest uppercase">
+                        Wildcard
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="font-jetbrains text-bone py-1.5 text-right font-extrabold tabular-nums">
+                    {row.wins}-{row.losses}
+                  </td>
+                  <td className="font-jetbrains text-slate py-1.5 text-right tabular-nums">
+                    {row.played > 0 ? `${row.winPct}%` : "—"}
+                  </td>
+                  <td className="font-jetbrains text-slate py-1.5 text-right tabular-nums">
+                    {row.played > 0
+                      ? `${row.pointDifferentialPerMatch > 0 ? "+" : ""}${row.pointDifferentialPerMatch.toFixed(1)}`
+                      : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
 
       {board.groups.map((group) => (
         <div
