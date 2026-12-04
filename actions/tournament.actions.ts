@@ -927,6 +927,51 @@ export async function autoAssignMatchTimesAction(
   }
 }
 
+// Owner request (2026-12-05): which categories the venue TV shows. Kept
+// in the tournament's match settings (a list of the ones switched off),
+// so no category is hidden by default.
+export async function setCategoryTvVisibilityAction(
+  tournamentId: string,
+  categoryId: string,
+  visible: boolean,
+): Promise<TournamentActionState> {
+  const authz = await requireTournamentsManage();
+  if (!authz.ok) {
+    return { error: authz.error };
+  }
+  if (typeof categoryId !== "string" || categoryId.length === 0 || typeof visible !== "boolean") {
+    return { error: "Invalid request." };
+  }
+
+  try {
+    const tournament = await tournamentService.getTournamentById(tournamentId);
+    if (!tournament || !tournament.categories.some((category) => category.id === categoryId)) {
+      return { error: "That category isn't part of this tournament." };
+    }
+    const settings = parseMatchSettings(tournament.matchSettings);
+    const hidden = new Set(settings.tvHiddenCategoryIds);
+    if (visible) {
+      hidden.delete(categoryId);
+    } else {
+      hidden.add(categoryId);
+    }
+    await tournamentService.updateMatchSettings(
+      tournamentId,
+      { ...settings, tvHiddenCategoryIds: [...hidden] },
+      authz.userId,
+    );
+    revalidateTournament(tournamentId);
+    return { error: null };
+  } catch (error) {
+    return {
+      error: toActionError(error, {
+        action: "setCategoryTvVisibilityAction",
+        userId: authz.userId,
+      }),
+    };
+  }
+}
+
 // One match's time, edited by hand. An empty string clears it.
 export async function setMatchTimeAction(
   tournamentId: string,

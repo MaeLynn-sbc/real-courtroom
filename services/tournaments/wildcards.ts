@@ -76,6 +76,20 @@ export function wildcardSpots(poolCount: number): number {
   return nextPowerOfTwo(direct) - direct;
 }
 
+// Owner report (2026-12-05): "why there are names already in wildcard
+// race. theres no finished match yet" — and the rule that settles it:
+// "until all elimination are finished. thats the only time we have
+// wildcards." While elimination matches are still to be played the
+// third places keep changing, so there are no wildcards to show. True
+// once every team has played every other team in its bracket.
+export function eliminationRoundIsFinished(rows: RoundRobinStandingRow[]): boolean {
+  const sizes = new Map<string | null, number>();
+  for (const row of rows) {
+    sizes.set(row.poolLabel, (sizes.get(row.poolLabel) ?? 0) + 1);
+  }
+  return rows.length > 0 && rows.every((row) => row.played >= (sizes.get(row.poolLabel) ?? 1) - 1);
+}
+
 function compare(a: WildcardRow, b: WildcardRow): number {
   return (
     b.winPct - a.winPct ||

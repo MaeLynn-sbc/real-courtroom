@@ -12,7 +12,10 @@ import {
   playoffTimes,
   type PlayoffSeed,
 } from "@/services/tournaments/playoff-picture";
-import { calculateWildcardRace } from "@/services/tournaments/wildcards";
+import {
+  calculateWildcardRace,
+  eliminationRoundIsFinished,
+} from "@/services/tournaments/wildcards";
 import { readLiveState, serverDots } from "@/services/tournaments/umpire-scoring";
 
 // Owner request (2026-08-09): a TV display for tournaments (/tourtv),
@@ -189,6 +192,9 @@ export interface TournamentDisplayCategoryBoard {
   // sentence each, and who meets whom in the playoff as the standings
   // stand. See services/tournaments/playoff-picture.ts. Both optional
   // for a screen still holding the previous version of the feed.
+  // Switched off for the venue TV on the tournament page. The TV leaves
+  // this category's screens out; the phone page ignores the flag.
+  hiddenOnTv?: boolean;
   rules?: string[];
   playoff?: TournamentDisplayPlayoff | null;
   // Owner request (2026-12-05): the winners, once the medal matches are
@@ -633,7 +639,12 @@ export class TournamentDisplayService {
         }
       }
 
-      const race = result.format === "ROUND_ROBIN" ? calculateWildcardRace(result.rows) : null;
+      // Not before every team has played once — until then the "third
+      // places" are only list order (see eliminationRoundIsFinished).
+      const race =
+        result.format === "ROUND_ROBIN" && eliminationRoundIsFinished(result.rows)
+          ? calculateWildcardRace(result.rows)
+          : null;
       const wildcards: TournamentDisplayWildcards | null = race
         ? {
             spots: race.spots,
@@ -773,6 +784,9 @@ export class TournamentDisplayService {
         name: category.name,
         standings,
         wildcards,
+        hiddenOnTv: parseMatchSettings(
+          category.tournament.matchSettings,
+        ).tvHiddenCategoryIds.includes(category.id),
         rules,
         playoff,
         podium,

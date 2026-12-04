@@ -23,7 +23,10 @@ import { matchService } from "@/services/tournaments/match.service";
 import { standingsService } from "@/services/tournaments/standings.service";
 import { parseMatchSettings } from "@/services/tournaments/match-settings";
 import { categoryRules, playoffPicture } from "@/services/tournaments/playoff-picture";
-import { calculateWildcardRace } from "@/services/tournaments/wildcards";
+import {
+  calculateWildcardRace,
+  eliminationRoundIsFinished,
+} from "@/services/tournaments/wildcards";
 import { tournamentService } from "@/services/tournaments/tournament.service";
 
 const FORMAT_LABELS: Record<string, string> = {
@@ -136,8 +139,12 @@ export default async function CategoryDetailPage({ params }: CategoryDetailPageP
   // Owner request (2026-12-04): who currently holds the wildcard places.
   // Null unless the category's bracket count leaves places to fill
   // (3 brackets → 2 wildcards).
+  const eliminationsFinished =
+    standings.format === "ROUND_ROBIN" && eliminationRoundIsFinished(standings.rows);
   const wildcardRace =
-    standings.format === "ROUND_ROBIN" ? calculateWildcardRace(standings.rows) : null;
+    standings.format === "ROUND_ROBIN" && eliminationsFinished
+      ? calculateWildcardRace(standings.rows)
+      : null;
   const picture = standings.format === "ROUND_ROBIN" ? playoffPicture(standings.rows) : null;
   const categoryRuleLines =
     standings.format === "ROUND_ROBIN"
@@ -286,7 +293,9 @@ export default async function CategoryDetailPage({ params }: CategoryDetailPageP
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-medium">
             {picture.firstRound}: who plays whom
-            {picture.complete ? "" : " (as it stands — bracket matches still to play)"}
+            {picture.complete
+              ? ""
+              : " (teams are filled in when the elimination round is finished)"}
           </h2>
           <div className="grid gap-3 sm:grid-cols-2">
             {picture.pairings.map((pairing) => (
@@ -295,15 +304,18 @@ export default async function CategoryDetailPage({ params }: CategoryDetailPageP
                   {pairing.label}
                 </p>
                 <p className="text-muted-foreground mb-1 text-xs">{pairing.slot}</p>
-                {[pairing.team1, pairing.team2].map((seed) => (
-                  <p key={seed.teamId} className="py-0.5">
-                    <span className="font-medium">
-                      {teamPoolNumbers[seed.teamId] ? `${teamPoolNumbers[seed.teamId]}. ` : ""}
-                      {teamNames[seed.teamId] ?? "Unknown team"}
-                    </span>
-                    <span className="text-muted-foreground"> — {seed.via}</span>
-                  </p>
-                ))}
+                {/* Names only once the elimination round is finished. */}
+                {eliminationsFinished
+                  ? [pairing.team1, pairing.team2].map((seed) => (
+                      <p key={seed.teamId} className="py-0.5">
+                        <span className="font-medium">
+                          {teamPoolNumbers[seed.teamId] ? `${teamPoolNumbers[seed.teamId]}. ` : ""}
+                          {teamNames[seed.teamId] ?? "Unknown team"}
+                        </span>
+                        <span className="text-muted-foreground"> — {seed.via}</span>
+                      </p>
+                    ))
+                  : null}
               </div>
             ))}
           </div>

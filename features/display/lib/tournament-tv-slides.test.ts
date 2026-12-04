@@ -128,3 +128,15 @@ describe("winners", () => {
     expect(slides.some((slide) => slide.kind === "podium")).toBe(false);
   });
 });
+
+describe("a category switched off for the TV", () => {
+  it("contributes no screens, while the others still do", () => {
+    const hidden = buildTvSlides([{ ...board, hiddenOnTv: true }]);
+    expect(hidden.map((slide) => slide.kind)).toEqual(["courts"]);
+    const mixed = buildTvSlides([
+      { ...board, hiddenOnTv: true },
+      { ...board, id: "other" },
+    ]);
+    expect(mixed.length).toBe(buildTvSlides([board]).length);
+  });
+});

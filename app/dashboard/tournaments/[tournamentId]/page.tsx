@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 
 import { CategoryForm } from "@/features/tournaments/components/category-form";
 import { CategoryList } from "@/features/tournaments/components/category-list";
+import { CategoryTvToggle } from "@/features/tournaments/components/category-tv-toggle";
 import { TournamentMatchSettingsForm } from "@/features/tournaments/components/tournament-match-settings-form";
 import { TournamentMatchTimes } from "@/features/tournaments/components/tournament-match-times";
 import { matchRoundLabel } from "@/features/umpire/lib/match-label";
@@ -253,7 +254,25 @@ export default async function TournamentDetailPage({ params }: TournamentDetailP
                 .sort((a, b) => a.getTime() - b.getTime())[0];
               return (
                 <div key={category.id} className="flex flex-col gap-3 rounded-xl border p-4">
-                  <h3 className="text-base font-semibold">{category.name}</h3>
+                  {/* Owner request (2026-12-05): the "On TV" switch right
+                      here, beside the category's name, where the desk
+                      already works during the day. */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="text-base font-semibold">{category.name}</h3>
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                      <span>
+                        {matchSettings.tvHiddenCategoryIds.includes(category.id)
+                          ? "Hidden from TV"
+                          : "Showing on TV"}
+                      </span>
+                      <CategoryTvToggle
+                        tournamentId={tournament.id}
+                        categoryId={category.id}
+                        categoryName={category.name}
+                        visible={!matchSettings.tvHiddenCategoryIds.includes(category.id)}
+                      />
+                    </label>
+                  </div>
                   <TournamentMatchTimes
                     tournamentId={tournament.id}
                     categoryId={category.id}
@@ -316,7 +335,16 @@ export default async function TournamentDetailPage({ params }: TournamentDetailP
       <section className="grid gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="flex flex-col gap-3">
           <h2 className="text-lg font-medium">Categories</h2>
-          <CategoryList tournamentId={tournament.id} categories={tournament.categories} />
+          <CategoryList
+            tournamentId={tournament.id}
+            categories={tournament.categories}
+            tvHiddenCategoryIds={matchSettings.tvHiddenCategoryIds}
+          />
+          <p className="text-muted-foreground text-xs">
+            &quot;On TV&quot; decides whose standings, schedule and playoff screens the venue TV
+            shows. A match that is on a court always shows in its court box, and the phone page and
+            website always show every category.
+          </p>
         </div>
         <div className="flex flex-col gap-3">
           <h2 className="text-lg font-medium">Add category</h2>

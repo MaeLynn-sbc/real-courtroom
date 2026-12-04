@@ -147,7 +147,10 @@ export function buildTvSlides(
   boards: TournamentDisplayCategoryBoard[],
   recentResults: TournamentDisplayResult[] = [],
 ): TvSlide[] {
-  const all: TvSlide[] = boards.flatMap(boardSlides);
+  // Categories switched off for the TV on the tournament page are left
+  // out here — and only here: the phone page builds from the same
+  // boards and shows them all.
+  const all: TvSlide[] = boards.filter((board) => !board.hiddenOnTv).flatMap(boardSlides);
   if (recentResults.length > 0) {
     all.unshift({ kind: "results", results: recentResults });
   }

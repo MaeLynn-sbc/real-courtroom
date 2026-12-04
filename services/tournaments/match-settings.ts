@@ -39,6 +39,15 @@ export interface TournamentMatchSettings {
    */
   breakStart: string | null;
   breakEnd: string | null;
+  /**
+   * Owner request (2026-12-05): "can we have an option or toggle on what
+   * category will only appear on tv … everything appears on tv." The
+   * categories switched OFF for the venue TV: their standings, schedule
+   * and playoff screens are left out of the rotation. A match of theirs
+   * that is actually on a court still shows in its court box, and the
+   * phone page and website still show everything.
+   */
+  tvHiddenCategoryIds: string[];
   formats: Record<SettingsStage, StageFormat>;
 }
 
@@ -59,6 +68,7 @@ export const DEFAULT_MATCH_SETTINGS: TournamentMatchSettings = {
   timeoutsPerGame: 2,
   breakStart: null,
   breakEnd: null,
+  tvHiddenCategoryIds: [],
   formats: {
     pool: format(11),
     quarterfinal: format(11),
@@ -131,6 +141,15 @@ export function parseMatchSettings(value: unknown): TournamentMatchSettings {
     timeoutSeconds: intInRange(raw.timeoutSeconds, 15, 300, defaults.timeoutSeconds),
     timeoutsPerGame: intInRange(raw.timeoutsPerGame, 0, 5, defaults.timeoutsPerGame),
     ...parseBreak(raw.breakStart, raw.breakEnd),
+    tvHiddenCategoryIds: Array.isArray(raw.tvHiddenCategoryIds)
+      ? [
+          ...new Set(
+            raw.tvHiddenCategoryIds.filter(
+              (id): id is string => typeof id === "string" && id.length > 0 && id.length <= 64,
+            ),
+          ),
+        ].slice(0, 200)
+      : [],
     formats: Object.fromEntries(
       SETTINGS_STAGES.map((stage) => [
         stage,

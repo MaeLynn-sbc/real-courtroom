@@ -1,5 +1,9 @@
 import type { RoundRobinStandingRow } from "@/services/tournaments/standings-calculator";
-import { calculateWildcardRace, wildcardSpots } from "@/services/tournaments/wildcards";
+import {
+  calculateWildcardRace,
+  eliminationRoundIsFinished,
+  wildcardSpots,
+} from "@/services/tournaments/wildcards";
 
 function row(
   teamId: string,
@@ -112,5 +116,33 @@ describe("calculateWildcardRace", () => {
     ]);
     expect(race!.rows.map((entry) => entry.teamId)).toEqual(["A3", "C3"]);
     expect(race!.rows.every((entry) => entry.winPct === 0 && entry.qualifies)).toBe(true);
+  });
+});
+
+describe("eliminationRoundIsFinished", () => {
+  it("is true only once every team has played everyone in its bracket", () => {
+    expect(eliminationRoundIsFinished([])).toBe(false);
+    // Nobody has played.
+    expect(eliminationRoundIsFinished([row("a", "A", 0, 0, 0, 0), row("b", "A", 0, 0, 0, 0)])).toBe(
+      false,
+    );
+    // A three-team bracket with one match still to play.
+    expect(
+      eliminationRoundIsFinished([
+        row("a", "A", 2, 0, 22, 10),
+        row("b", "A", 0, 1, 5, 11),
+        row("c", "A", 0, 1, 5, 11),
+      ]),
+    ).toBe(false);
+    // All three matches played; a second bracket of two also done.
+    expect(
+      eliminationRoundIsFinished([
+        row("a", "A", 2, 0, 22, 10),
+        row("b", "A", 1, 1, 16, 16),
+        row("c", "A", 0, 2, 10, 22),
+        row("d", "B", 1, 0, 11, 4),
+        row("e", "B", 0, 1, 4, 11),
+      ]),
+    ).toBe(true);
   });
 });

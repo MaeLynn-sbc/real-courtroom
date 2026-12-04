@@ -3,6 +3,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { CategoryBracketCountField } from "@/features/tournaments/components/category-bracket-count-field";
+import { CategoryTvToggle } from "@/features/tournaments/components/category-tv-toggle";
 import {
   Table,
   TableBody,
@@ -35,9 +36,11 @@ const DIVISION_LABELS: Record<string, string> = {
 interface CategoryListProps {
   tournamentId: string;
   categories: Categories;
+  // Categories switched off for the venue TV (tournament match settings).
+  tvHiddenCategoryIds: string[];
 }
 
-export function CategoryList({ tournamentId, categories }: CategoryListProps) {
+export function CategoryList({ tournamentId, categories, tvHiddenCategoryIds }: CategoryListProps) {
   if (categories.length === 0) {
     return <EmptyState title="No categories yet." />;
   }
@@ -52,6 +55,7 @@ export function CategoryList({ tournamentId, categories }: CategoryListProps) {
           <TableHead>Teams</TableHead>
           <TableHead>Brackets</TableHead>
           <TableHead>Matchups</TableHead>
+          <TableHead>On TV</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -101,6 +105,14 @@ export function CategoryList({ tournamentId, categories }: CategoryListProps) {
               ) : (
                 <Badge variant="outline">Not generated</Badge>
               )}
+            </TableCell>
+            <TableCell>
+              <CategoryTvToggle
+                tournamentId={tournamentId}
+                categoryId={category.id}
+                categoryName={category.name}
+                visible={!tvHiddenCategoryIds.includes(category.id)}
+              />
             </TableCell>
           </TableRow>
         ))}
