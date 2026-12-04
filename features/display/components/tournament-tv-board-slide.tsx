@@ -98,7 +98,66 @@ function StandingsTable({
   );
 }
 
-function MatchCell({ match }: { match: TournamentDisplayBoardMatch }) {
+// Owner request (2026-12-04): "can we maximize the space in tour tv" —
+// a screen with only a few matches used to show them as small as a full
+// one. The fewer the matches, the bigger each one is drawn. Still fixed
+// px with an ellipsis backstop (see the note at the top of this file).
+type MatchCellSize = "md" | "lg" | "xl";
+
+const MATCH_CELL_SIZES: Record<
+  MatchCellSize,
+  { box: string; when: string; whenText: string; court: string; team: string; score: string }
+> = {
+  md: {
+    box: "gap-4 rounded-xl px-4 py-2",
+    when: "w-[84px]",
+    whenText: "text-[17px]",
+    court: "text-[12px]",
+    team: "gap-3 text-[21px] leading-snug",
+    score: "w-[26px]",
+  },
+  lg: {
+    box: "gap-6 rounded-2xl px-6 py-4",
+    when: "w-[124px]",
+    whenText: "text-[24px]",
+    court: "text-[16px]",
+    team: "gap-5 text-[30px] leading-snug",
+    score: "w-[40px]",
+  },
+  xl: {
+    box: "gap-8 rounded-2xl px-8 py-5",
+    when: "w-[170px]",
+    whenText: "text-[32px]",
+    court: "text-[20px]",
+    team: "gap-6 text-[40px] leading-snug",
+    score: "w-[54px]",
+  },
+};
+
+// How big to draw the matches of a screen that is `columns` wide and has
+// at most `rows` matches in a column.
+function matchCellSize(columns: number, rows: number): MatchCellSize {
+  if (columns === 1) {
+    return rows <= 3 ? "xl" : rows <= 4 ? "lg" : "md";
+  }
+  return columns === 2 && rows <= 2 ? "lg" : "md";
+}
+
+function MatchCell({
+  match,
+  size = "md",
+  stackNames = false,
+  grow = false,
+}: {
+  match: TournamentDisplayBoardMatch;
+  size?: MatchCellSize;
+  // One player per line — for big text in a half-width column, where a
+  // doubles pair on one line would be cut off.
+  stackNames?: boolean;
+  // Share the height of the screen with the other matches (up to a cap).
+  grow?: boolean;
+}) {
+  const sizes = MATCH_CELL_SIZES[size];
   const isLive = match.status === "IN_PROGRESS";
   const isDone = match.status === "COMPLETED" || match.status === "WALKOVER";
   const when = isLive
@@ -114,31 +173,40 @@ function MatchCell({ match }: { match: TournamentDisplayBoardMatch }) {
   return (
     <div
       className={cn(
-        "bg-navy-800 flex min-w-0 items-center gap-4 rounded-xl border px-4 py-2",
+        "bg-navy-800 flex min-w-0 items-center border",
+        sizes.box,
+        grow ? "max-h-[240px] min-h-0 flex-1" : null,
         isLive ? "border-coral" : "border-line",
       )}
     >
-      <div className="flex w-[84px] shrink-0 flex-col">
+      <div className={cn("flex shrink-0 flex-col", sizes.when)}>
         <span
           className={cn(
-            "font-jetbrains text-[17px] leading-tight font-extrabold whitespace-nowrap",
+            "font-jetbrains leading-tight font-extrabold whitespace-nowrap",
+            sizes.whenText,
             isLive ? "text-coral" : isDone ? "text-slate" : "text-green",
           )}
         >
           {when}
         </span>
         {match.courtName && !isDone ? (
-          <span className="text-slate overflow-hidden text-[12px] text-ellipsis whitespace-nowrap">
+          <span
+            className={cn(
+              "text-slate overflow-hidden text-ellipsis whitespace-nowrap",
+              sizes.court,
+            )}
+          >
             {match.courtName}
           </span>
         ) : null}
       </div>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className={cn("flex min-w-0 flex-1 flex-col", stackNames ? "gap-2" : null)}>
         {([match.team1, match.team2] as const).map((team, index) => (
           <div
             key={index}
             className={cn(
-              "flex items-center gap-3 text-[21px] leading-snug",
+              "flex items-center",
+              sizes.team,
               // Owner request (2026-12-02): the winner's names and
               // score stand out in green once a match is over.
               isDone
@@ -148,12 +216,25 @@ function MatchCell({ match }: { match: TournamentDisplayBoardMatch }) {
                 : "text-bone font-bold",
             )}
           >
-            <span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
-              {team}
-            </span>
+            {stackNames ? (
+              <span className="block min-w-0 flex-1 leading-tight">
+                {team.split(" / ").map((name, nameIndex) => (
+                  <span
+                    key={nameIndex}
+                    className="block w-full overflow-hidden text-ellipsis whitespace-nowrap"
+                  >
+                    {name}
+                  </span>
+                ))}
+              </span>
+            ) : (
+              <span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+                {team}
+              </span>
+            )}
             <span className="font-jetbrains flex shrink-0 gap-3 tabular-nums">
               {match.scores.map((game, gameIndex) => (
-                <span key={gameIndex} className="w-[26px] text-right">
+                <span key={gameIndex} className={cn("text-right", sizes.score)}>
                   {game[index]}
                 </span>
               ))}
@@ -262,29 +343,57 @@ export function TournamentTvBoardSlide({ slide }: { slide: Exclude<TvSlide, { ki
   }
 
   if (slide.kind === "matches") {
+    // Up to four matches get the full width, one under another.
+    const single = slide.matches.length <= 4;
+    const rows = single ? slide.matches.length : Math.ceil(slide.matches.length / 2);
+    const size = matchCellSize(single ? 1 : 2, rows);
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
         <SlideHeading title={slide.title} subtitle={slide.subtitle} />
-        <div className="grid grid-cols-2 content-start gap-3">
-          {slide.matches.map((match) => (
-            <MatchCell key={match.id} match={match} />
-          ))}
-        </div>
+        {single ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
+            {slide.matches.map((match) => (
+              <MatchCell key={match.id} match={match} size={size} grow />
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 content-start gap-3">
+            {slide.matches.map((match) => (
+              <MatchCell key={match.id} match={match} size={size} stackNames={size !== "md"} />
+            ))}
+          </div>
+        )}
       </div>
     );
   }
 
+  const columnCount = slide.columns.length;
+  const size = matchCellSize(
+    columnCount,
+    Math.max(...slide.columns.map((column) => column.matches.length)),
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
       <SlideHeading title={slide.title} subtitle="Playoffs" />
-      <div className="flex min-h-0 flex-1 items-start gap-4">
+      <div className="flex min-h-0 flex-1 items-stretch gap-4">
         {slide.columns.map((column) => (
-          <div key={column.label} className="flex min-w-0 flex-1 flex-col gap-3">
-            <h3 className="font-jetbrains text-[16px] font-extrabold tracking-widest uppercase">
+          <div key={column.label} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+            <h3
+              className={cn(
+                "font-jetbrains font-extrabold tracking-widest uppercase",
+                size === "md" ? "text-[16px]" : "text-[22px]",
+              )}
+            >
               {column.label}
             </h3>
             {column.matches.map((match) => (
-              <MatchCell key={match.id} match={match} />
+              <MatchCell
+                key={match.id}
+                match={match}
+                size={size}
+                stackNames={columnCount > 1 && size !== "md"}
+                grow={size !== "md"}
+              />
             ))}
           </div>
         ))}

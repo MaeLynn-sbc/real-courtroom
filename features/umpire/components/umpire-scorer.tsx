@@ -12,6 +12,7 @@ import {
   umpireGetMatchAction,
   umpireStartScoringAction,
 } from "@/actions/umpire.actions";
+import { FullscreenButton } from "@/features/umpire/components/fullscreen-button";
 import { CoinToss } from "@/features/umpire/components/coin-toss";
 import { formatTimeoutLength } from "@/services/tournaments/match-settings";
 import { matchRoundLabel, teamName } from "@/features/umpire/lib/match-label";
@@ -342,14 +343,15 @@ function TimeoutOverlay({
       role="dialog"
       aria-modal="true"
       aria-label="Timeout"
-      className="bg-navy-900 fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 p-6 text-center"
+      // Owner report (2026-12-04): on a phone held sideways the clock
+      // filled the whole height and "Resume play" was pushed off the
+      // screen. Sideways, the clock sits on the left (sized by the
+      // screen's height) and the rest, with the button, on the right;
+      // the overlay can also scroll, as a last resort.
+      className="bg-navy-900 fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 overflow-y-auto p-6 text-center landscape:flex-row landscape:gap-10 landscape:p-4"
     >
-      <span className="font-jetbrains text-coral text-sm font-bold tracking-[0.22em] uppercase">
-        Timeout
-      </span>
-      <p className="text-bone text-2xl font-semibold">{teamLabel}</p>
       <p
-        className={`font-display text-[min(40vw,220px)] leading-none font-extrabold tabular-nums ${
+        className={`font-display order-2 text-[min(40vw,220px)] leading-none font-extrabold tabular-nums landscape:order-1 landscape:text-[min(55vh,30vw,220px)] ${
           remaining <= 15 ? "text-coral" : "text-bone"
         }`}
         aria-live="off"
@@ -358,16 +360,22 @@ function TimeoutOverlay({
           ? "0:00"
           : `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`}
       </p>
-      <p className="text-slate text-lg" role="status">
-        {remaining === 0
-          ? "Time in!"
-          : remaining <= 15
-            ? "15 seconds — call the players back"
-            : `${lengthLabel} timeout`}
-      </p>
-      <button type="button" className={`${PRIMARY} w-full max-w-sm`} onClick={onResume}>
-        Resume play
-      </button>
+      <div className="contents landscape:order-2 landscape:flex landscape:max-w-sm landscape:min-w-0 landscape:flex-1 landscape:flex-col landscape:items-center landscape:gap-3">
+        <span className="font-jetbrains text-coral order-1 text-sm font-bold tracking-[0.22em] uppercase">
+          Timeout
+        </span>
+        <p className="text-bone order-1 text-2xl font-semibold landscape:text-xl">{teamLabel}</p>
+        <p className="text-slate order-3 text-lg" role="status">
+          {remaining === 0
+            ? "Time in!"
+            : remaining <= 15
+              ? "15 seconds — call the players back"
+              : `${lengthLabel} timeout`}
+        </p>
+        <button type="button" className={`${PRIMARY} order-4 w-full max-w-sm`} onClick={onResume}>
+          Resume play
+        </button>
+      </div>
     </div>
   );
 }
@@ -843,9 +851,13 @@ export function UmpireScorer({ initialView }: { initialView: UmpireMatchView }) 
 
   const header = (
     <header className="flex items-center justify-between gap-3">
-      <Link href="/umpire" className="text-slate text-sm underline underline-offset-4">
+      <Link
+        href="/umpire"
+        className="text-slate shrink-0 text-sm whitespace-nowrap underline underline-offset-4"
+      >
         ← Matches
       </Link>
+      <FullscreenButton className="px-2 py-1 text-xs" />
       <div className="min-w-0 text-right">
         <p className="font-jetbrains text-slate truncate text-[11px] font-bold tracking-[0.14em] uppercase">
           {view.categoryName} · {matchRoundLabel(view)}

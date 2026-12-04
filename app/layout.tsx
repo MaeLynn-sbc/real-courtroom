@@ -78,6 +78,8 @@ export const metadata: Metadata = {
     template: `%s — ${siteConfig.name}`,
   },
   description: siteConfig.description,
+  // See lib/site-manifest.ts. app/umpire/layout.tsx overrides this.
+  manifest: "/manifest.webmanifest",
   // NO `icons` override here on purpose. Setting one makes Next ignore
   // the file-based app/icon.png and app/apple-icon.png entirely — which
   // is what happened on the first install: the site still advertised the

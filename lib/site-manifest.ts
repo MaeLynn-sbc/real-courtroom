@@ -11,7 +11,12 @@ import { siteConfig } from "@/lib/config";
 // installed PWA its own storage jar, separate from Safari, which
 // normally means people are silently signed out of the installed copy.
 // With nothing stored client-side there is nothing to lose.
-export default function manifest(): MetadataRoute.Manifest {
+// Served by app/manifest.webmanifest/route.ts and linked from the root
+// layout's metadata — NOT the app/manifest.ts file convention any more
+// (2026-12-04): a file-convention manifest is linked on every page and
+// cannot be overridden, and the umpire app needs its own
+// (public/umpire/manifest.webmanifest) to install as a separate app.
+export function siteManifest(): MetadataRoute.Manifest {
   return {
     name: siteConfig.name,
     // iOS truncates the home-screen label at roughly 12 characters, so

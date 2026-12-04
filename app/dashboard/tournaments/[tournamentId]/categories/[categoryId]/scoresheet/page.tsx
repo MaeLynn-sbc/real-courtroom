@@ -18,7 +18,19 @@ export async function generateMetadata({ params }: ScoresheetPageProps): Promise
   return { title: category ? `${category.name} — Scoresheet` : "Scoresheet" };
 }
 
-function teamLabel(team: { player1: { user: { name: string | null; email: string | null } }; player2: { user: { name: string | null; email: string | null } } | null } | null): string {
+// A Date as "2026-12-12T08:00", in the server's own time — which is
+// venue time (lib/env.ts). Same helper as the tournament page's.
+function toDateTimeInputValue(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function teamLabel(
+  team: {
+    player1: { user: { name: string | null; email: string | null } };
+    player2: { user: { name: string | null; email: string | null } } | null;
+  } | null,
+): string {
   if (!team) {
     return "BYE";
   }
@@ -109,12 +121,22 @@ export default async function ScoresheetPage({ params }: ScoresheetPageProps) {
       poolLabel: match.poolLabel,
       round: match.round,
       scheduledAt: match.scheduledAt ? match.scheduledAt.toISOString() : null,
+      // "2026-12-05T09:00" in venue time, for the row's time box.
+      time: match.scheduledAt ? toDateTimeInputValue(match.scheduledAt) : "",
       team1Name: withNumber(match.team1, match.team1Id),
       team2Name: withNumber(match.team2, match.team2Id),
       courtId: match.courtId,
       courtName: match.court?.name ?? null,
       stagedSlot: match.stagedSlot,
     }));
+  // The day a match without a time is put on when the desk types only
+  // an hour: the day this category already plays, else today.
+  const defaultDate = (
+    scheduledMatches
+      .map((match) => match.time)
+      .filter(Boolean)
+      .sort()[0] ?? toDateTimeInputValue(new Date())
+  ).slice(0, 10);
   const courtOptions = courts
     .filter((court) => court.status !== "DISABLED")
     .map((court) => ({
@@ -131,15 +153,24 @@ export default async function ScoresheetPage({ params }: ScoresheetPageProps) {
       categoryName={category.name}
       tournamentName={category.tournament.name}
       matches={scheduledMatches}
+      defaultDate={defaultDate}
       courts={courtOptions}
       stageOptions={[
-        { value: "NEXT_UP", label: "Next up", occupiedByMatchId: occupyingMatchIdByStagedSlot.get("NEXT_UP") ?? null },
+        {
+          value: "NEXT_UP",
+          label: "Next up",
+          occupiedByMatchId: occupyingMatchIdByStagedSlot.get("NEXT_UP") ?? null,
+        },
         {
           value: "AFTER_THAT",
           label: "After that",
           occupiedByMatchId: occupyingMatchIdByStagedSlot.get("AFTER_THAT") ?? null,
         },
-        { value: "THEN", label: "Then", occupiedByMatchId: occupyingMatchIdByStagedSlot.get("THEN") ?? null },
+        {
+          value: "THEN",
+          label: "Then",
+          occupiedByMatchId: occupyingMatchIdByStagedSlot.get("THEN") ?? null,
+        },
       ]}
     />
   );

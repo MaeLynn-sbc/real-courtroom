@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 
 import { umpireLogoutAction } from "@/actions/umpire.actions";
+import { FullscreenButton } from "@/features/umpire/components/fullscreen-button";
 import { matchRoundLabel, teamName } from "@/features/umpire/lib/match-label";
 import type { UmpireMatchView } from "@/services/tournaments/umpire.service";
 
@@ -164,14 +165,17 @@ export function UmpireMatchList({
           </h1>
           <p className="text-slate mt-1 text-sm">Signed in as {umpireName}</p>
         </div>
-        <button
-          type="button"
-          onClick={handleSignOut}
-          disabled={isPending}
-          className="border-line text-slate rounded-lg border px-3 py-2 text-sm"
-        >
-          Sign out
-        </button>
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={isPending}
+            className="border-line text-slate rounded-lg border px-3 py-2 text-sm"
+          >
+            Sign out
+          </button>
+          <FullscreenButton />
+        </div>
       </header>
 
       {categories.length > 1 ? (

@@ -7,9 +7,19 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { scheduleMatchAction, stageMatchAction } from "@/actions/tournament.actions";
+import {
+  scheduleMatchAction,
+  setMatchTimeAction,
+  stageMatchAction,
+} from "@/actions/tournament.actions";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 // The shared slot enum. Tournaments offer only the first three (see the
 // page's stageOptions); the rest belong to open play's racks.
@@ -21,6 +31,8 @@ interface ScoresheetMatch {
   round: number | null;
   // ISO string; the estimated start time, when Match times has been run.
   scheduledAt: string | null;
+  // The same time as "2026-12-05T09:00" in venue time ("" when none).
+  time: string;
   team1Name: string;
   team2Name: string;
   courtId: string | null;
@@ -58,6 +70,8 @@ interface ScoresheetViewProps {
   categoryName: string;
   tournamentName: string;
   matches: ScoresheetMatch[];
+  // "2026-12-05" — the day given to a match that has no time yet.
+  defaultDate: string;
   courts: ScoresheetCourtOption[];
   stageOptions: ScoresheetStageOption[];
 }
@@ -116,7 +130,9 @@ function buildGroups(matches: ScoresheetMatch[]): { byTime: boolean; groups: Sco
     .map(([key, slotMatches]) => ({
       key: key || "none",
       heading: key ? slotTimeFormatter.format(new Date(key)) : "No time yet",
-      matches: [...slotMatches].sort((a, b) => (a.poolLabel ?? "").localeCompare(b.poolLabel ?? "")),
+      matches: [...slotMatches].sort((a, b) =>
+        (a.poolLabel ?? "").localeCompare(b.poolLabel ?? ""),
+      ),
     }));
   return { byTime: true, groups };
 }
@@ -133,6 +149,7 @@ export function ScoresheetView({
   categoryName,
   tournamentName,
   matches,
+  defaultDate,
   courts,
   stageOptions,
 }: ScoresheetViewProps) {
@@ -168,19 +185,25 @@ export function ScoresheetView({
               <table className="w-full border-collapse text-sm">
                 <thead>
                   <tr className="border-b">
-                    <th className="py-1.5 text-left font-medium">{byTime ? "Bracket" : "Round"}</th>
+                    <th className="py-1.5 pr-3 text-left font-medium">
+                      {byTime ? "Bracket" : "Round"}
+                    </th>
                     <th className="py-1.5 text-left font-medium">Team 1</th>
                     <th className="py-1.5 text-center font-medium">Score</th>
                     <th className="py-1.5 text-left font-medium">Team 2</th>
                     <th className="py-1.5 text-center font-medium">Score</th>
+                    <th className="py-1.5 text-left font-medium print:hidden">Time</th>
                     <th className="py-1.5 text-left font-medium">Court</th>
                   </tr>
                 </thead>
                 <tbody>
                   {group.matches.map((match) => (
                     <ScoresheetRow
-                      key={match.id}
+                      // Remounts when the time changes, so the time box
+                      // always starts from the saved value.
+                      key={`${match.id}-${match.time}`}
                       showBracket={byTime}
+                      defaultDate={defaultDate}
                       tournamentId={tournamentId}
                       categoryId={categoryId}
                       match={match}
@@ -225,6 +248,7 @@ function ScoresheetRow({
   categoryId,
   match,
   showBracket,
+  defaultDate,
   courts,
   stageOptions,
 }: {
@@ -232,12 +256,15 @@ function ScoresheetRow({
   categoryId: string;
   match: ScoresheetMatch;
   showBracket: boolean;
+  defaultDate: string;
   courts: ScoresheetCourtOption[];
   stageOptions: ScoresheetStageOption[];
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [selected, setSelected] = useState<string>(match.courtId ?? match.stagedSlot ?? NO_COURT_VALUE);
+  const [selected, setSelected] = useState<string>(
+    match.courtId ?? match.stagedSlot ?? NO_COURT_VALUE,
+  );
 
   // A court already occupied by ANOTHER match is hidden from the
   // dropdown ("remove the court 1 if it is filled already"); this row's
@@ -245,7 +272,8 @@ function ScoresheetRow({
   // staging slot already taken by another match ("next up and others
   // are not filtered out after using it").
   const availableCourts = courts.filter(
-    (court) => court.occupiedByMatchId === null || court.occupiedByMatchId === match.id || court.inPlay,
+    (court) =>
+      court.occupiedByMatchId === null || court.occupiedByMatchId === match.id || court.inPlay,
   );
   const isLocked = (court: ScoresheetCourtOption) => court.inPlay && court.id !== match.courtId;
   const availableStageOptions = stageOptions.filter(
@@ -260,6 +288,32 @@ function ScoresheetRow({
     return courts.find((court) => court.id === selected)?.name ?? "No court";
   }
 
+  // Owner request (2026-12-04): "can every match have an option to edit
+  // the time." Only the hour is typed; the match stays on its own day
+  // (or, with no time yet, the day the category plays). Saved when the
+  // box is left; emptying it clears the time. Same action as the Match
+  // times list on the tournament page.
+  const savedClock = match.time.slice(11, 16);
+  const [clock, setClock] = useState(savedClock);
+  function saveTime() {
+    if (clock === savedClock) return;
+    startTransition(async () => {
+      const date = match.time ? match.time.slice(0, 10) : defaultDate;
+      const result = await setMatchTimeAction(
+        tournamentId,
+        match.id,
+        clock ? `${date}T${clock}` : "",
+      );
+      if (result.error) {
+        toast.error(result.error);
+        setClock(savedClock);
+        return;
+      }
+      toast.success(clock ? "Time saved." : "Time cleared.");
+      router.refresh();
+    });
+  }
+
   function handleSave() {
     startTransition(async () => {
       // Owner report (2026-08-15), LIVE during the tournament: "make
@@ -270,7 +324,9 @@ function ScoresheetRow({
       // silently never cleared anything (see scheduleMatchSchema's own
       // comment).
       const result = isStageOption
-        ? await stageMatchAction(tournamentId, categoryId, match.id, { slot: selected as "NEXT_UP" | "AFTER_THAT" | "THEN" })
+        ? await stageMatchAction(tournamentId, categoryId, match.id, {
+            slot: selected as "NEXT_UP" | "AFTER_THAT" | "THEN",
+          })
         : await scheduleMatchAction(tournamentId, categoryId, match.id, {
             courtId: selected === NO_COURT_VALUE ? null : selected,
           });
@@ -314,6 +370,17 @@ function ScoresheetRow({
       <td className="py-2">
         <span className="inline-block w-16 border-b border-dotted">&nbsp;</span>
       </td>
+      <td className="py-2 pr-2 print:hidden">
+        <input
+          type="time"
+          aria-label={`Start time for ${match.team1Name} versus ${match.team2Name}`}
+          value={clock}
+          disabled={isPending}
+          onChange={(event) => setClock(event.target.value)}
+          onBlur={saveTime}
+          className="border-input bg-background h-8 rounded-md border px-2 text-xs"
+        />
+      </td>
       <td className="py-2">
         <span className="hidden print:inline">{match.courtName ?? "—"}</span>
         <div className="flex flex-wrap items-center gap-1.5 print:hidden">
@@ -336,7 +403,13 @@ function ScoresheetRow({
               ))}
             </SelectContent>
           </Select>
-          <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={handleSave}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={isPending}
+            onClick={handleSave}
+          >
             Save
           </Button>
           <Button
