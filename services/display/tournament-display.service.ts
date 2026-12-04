@@ -162,17 +162,13 @@ export interface TournamentDisplayPlayoff {
 
 export interface TournamentDisplayPodium {
   places: { label: string; team: string | null }[];
-  // Owner request (2026-12-05): "once the category matches are done,
-  // remove the champions list … retain it in the website but remove it
-  // in the scrolling page." The venue TV shows the winners for a while
-  // after the final ends (PODIUM_TV_MINUTES), then gives the screen back
-  // to the categories still playing. The phone page and the website
-  // keep them for good.
+  // Whether the venue TV shows the winners. Always true now: the owner
+  // settled on (2026-12-05) "once all matches are done … only show the
+  // podium winners", so a finished category's winners stay on the TV
+  // until that category is switched off with its "On TV" switch. The
+  // field stays so a TV on an older version of the page keeps working.
   showOnTv: boolean;
 }
-
-/** How long the winners stay on the venue TV after the final ends. */
-export const PODIUM_TV_MINUTES = 20;
 
 export interface TournamentDisplayWildcards {
   spots: number;
@@ -723,15 +719,9 @@ export class TournamentDisplayService {
           : null;
 
       const medals = categoryPodium(category.matches);
-      const finalMatch = category.matches
-        .filter((match) => match.stage === "FINAL" && match.winnerTeamId !== null)
-        .at(-1);
-      const finalEndedAt = finalMatch ? (finalMatch.completedAt ?? finalMatch.updatedAt) : null;
       const podium: TournamentDisplayPodium | null = medals
         ? {
-            showOnTv:
-              finalEndedAt === null ||
-              Date.now() - finalEndedAt.getTime() < PODIUM_TV_MINUTES * 60_000,
+            showOnTv: true,
             // Only the places that exist: no bronze match played means
             // no 2nd runner-up line, not a "to be decided" one.
             places: PODIUM_PLACES.filter((place) => medals[place.key] !== null).map((place) => ({

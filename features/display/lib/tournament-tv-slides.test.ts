@@ -115,15 +115,35 @@ describe("winners", () => {
     { label: "1st runner-up", team: "C / D" },
     { label: "2nd runner-up", team: "E / F" },
   ];
+  const finished = { ...board, podium: { places, showOnTv: true } };
+  const result = {
+    id: "r1",
+    label: "Mixed Doubles",
+    team1: "A / B",
+    team2: "C / D",
+    scores: [[11, 5]] as [number, number][],
+    winner: 0 as const,
+    status: "COMPLETED" as const,
+    scheduledAt: null,
+    courtName: null,
+  };
 
-  it("lead a category's screens while the TV is still showing them", () => {
-    const kinds = buildTvSlides([{ ...board, podium: { places, showOnTv: true } }])
-      .filter((slide) => slide.kind !== "courts")
-      .map((slide) => slide.kind);
-    expect(kinds[0]).toBe("podium");
+  it("are all a finished category shows: no standings, schedule or results", () => {
+    const kinds = buildTvSlides([finished], [result]).map((slide) => slide.kind);
+    expect(kinds).toEqual(["courts", "podium"]);
   });
 
-  it("leave the TV once their time is up", () => {
+  it("sit beside the full screens of a category still being played", () => {
+    const kinds = buildTvSlides([finished, { ...board, id: "other" }], [result])
+      .filter((slide) => slide.kind !== "courts")
+      .map((slide) => slide.kind);
+    expect(kinds.filter((kind) => kind === "podium")).toHaveLength(1);
+    // The other category is still going, so results and standings stay.
+    expect(kinds).toContain("results");
+    expect(kinds).toContain("standings");
+  });
+
+  it("can still be kept off the TV by an older feed's flag", () => {
     const slides = buildTvSlides([{ ...board, podium: { places, showOnTv: false } }]);
     expect(slides.some((slide) => slide.kind === "podium")).toBe(false);
   });

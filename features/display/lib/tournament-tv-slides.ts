@@ -73,12 +73,16 @@ function pageLabel(label: string, page: number, pages: number): string {
 function boardSlides(board: TournamentDisplayCategoryBoard): TvSlide[] {
   const slides: TvSlide[] = [];
 
-  // The winners come first: once a category is decided, that is the news.
-  // …for a while: `showOnTv` goes false some minutes after the final
-  // (see the display service), and the screen returns to the categories
-  // still playing. Undefined (an older feed) counts as "show".
-  if (board.podium && board.podium.showOnTv !== false) {
-    slides.push({ kind: "podium", title: board.name, podium: board.podium });
+  // Owner request (2026-12-05): "once all matches are done can we stop
+  // the scroll and only show the podium winners. no need to show the
+  // latest results and all." A category's podium only exists once every
+  // one of its matches is finished, and from then on the winners are ALL
+  // the TV shows for it — no standings, schedule, wildcard race or
+  // playoff chart of a category that is over.
+  if (board.podium) {
+    return board.podium.showOnTv !== false
+      ? [{ kind: "podium", title: board.name, podium: board.podium }]
+      : [];
   }
 
   chunk(
@@ -150,8 +154,12 @@ export function buildTvSlides(
   // Categories switched off for the TV on the tournament page are left
   // out here — and only here: the phone page builds from the same
   // boards and shows them all.
-  const all: TvSlide[] = boards.filter((board) => !board.hiddenOnTv).flatMap(boardSlides);
-  if (recentResults.length > 0) {
+  const shown = boards.filter((board) => !board.hiddenOnTv);
+  const all: TvSlide[] = shown.flatMap(boardSlides);
+  // When every category on the TV is finished, the winners stand alone:
+  // no Latest results either.
+  const everythingFinished = shown.length > 0 && shown.every((board) => !!board.podium);
+  if (recentResults.length > 0 && !everythingFinished) {
     all.unshift({ kind: "results", results: recentResults });
   }
   const slides: TvSlide[] = [{ kind: "courts" }];
