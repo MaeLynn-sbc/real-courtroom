@@ -163,25 +163,6 @@
   --line: rgba(243, 241, 234, 0.1);
 }
 
-/* Owner request (2026-12-04), for the umpire app: "lighter background so
-   everything would be visible and nice to look at." The umpire screens
-   are written against the dark tokens above, so the light look is the
-   same tokens turned over inside this one wrapper (app/umpire/layout.tsx):
-   page and cards go light, text goes dark, and the accent colours are
-   deepened so they still stand out on white — and so the light text on a
-   green or dark button stays readable. Nothing outside /umpire changes. */
-.umpire-light {
-  --navy-900: #eef1f6;
-  --navy-800: #ffffff;
-  --navy-700: #e3e8f0;
-  --navy-600: #c9d1de;
-  --coral: #c8324e;
-  --green: #2e7d32;
-  --bone: #0e1424;
-  --slate: #55607a;
-  --line: rgba(14, 20, 36, 0.16);
-}
-
 .dark {
   /* See :root's own comment — this is the half that actually matters for
      the dashboard, since app/layout.tsx sets defaultTheme="dark". */
