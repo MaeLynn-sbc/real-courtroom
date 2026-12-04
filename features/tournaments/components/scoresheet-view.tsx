@@ -12,6 +12,7 @@ import {
   setMatchTimeAction,
   stageMatchAction,
 } from "@/actions/tournament.actions";
+import { CategoryTvToggle } from "@/features/tournaments/components/category-tv-toggle";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -72,6 +73,9 @@ interface ScoresheetViewProps {
   matches: ScoresheetMatch[];
   // "2026-12-05" — the day given to a match that has no time yet.
   defaultDate: string;
+  // Whether the venue TV is showing this category's standings and
+  // schedule (the "On TV" switch).
+  shownOnTv: boolean;
   courts: ScoresheetCourtOption[];
   stageOptions: ScoresheetStageOption[];
 }
@@ -150,6 +154,7 @@ export function ScoresheetView({
   tournamentName,
   matches,
   defaultDate,
+  shownOnTv,
   courts,
   stageOptions,
 }: ScoresheetViewProps) {
@@ -182,10 +187,24 @@ export function ScoresheetView({
         >
           ← Back to category
         </Link>
-        <Button type="button" variant="outline" onClick={() => window.print()}>
-          <Printer className="mr-1.5 size-4" />
-          Print
-        </Button>
+        <div className="flex flex-wrap items-center gap-4">
+          {/* Owner request (2026-12-05): "add button here also to show
+              on tv on/off. basically the organizer will just open the
+              scoresheet." The same switch as on the tournament page. */}
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <span>{shownOnTv ? "Showing on TV" : "Hidden from TV"}</span>
+            <CategoryTvToggle
+              tournamentId={tournamentId}
+              categoryId={categoryId}
+              categoryName={categoryName}
+              visible={shownOnTv}
+            />
+          </label>
+          <Button type="button" variant="outline" onClick={() => window.print()}>
+            <Printer className="mr-1.5 size-4" />
+            Print
+          </Button>
+        </div>
       </div>
 
       <div>

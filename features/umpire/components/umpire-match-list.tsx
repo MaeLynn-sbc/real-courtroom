@@ -21,39 +21,48 @@ const timeFormatter = new Intl.DateTimeFormat("en-PH", {
 function MatchRow({ match }: { match: UmpireMatchView }) {
   const isLive = match.status === "IN_PROGRESS";
   const isDone = match.status === "COMPLETED" || match.status === "WALKOVER";
-  return (
-    <Link
-      href={`/umpire/match/${match.id}`}
-      className={`bg-navy-800 flex flex-col gap-2 rounded-xl border p-4 active:opacity-80 ${
-        isLive ? "border-coral" : "border-line"
-      }`}
-    >
-      <div className="font-jetbrains flex items-center justify-between gap-2 text-[11px] font-bold tracking-[0.14em] uppercase">
-        <span className="text-slate">
-          {match.categoryName} · {matchRoundLabel(match)}
-        </span>
-        <span className={isLive ? "text-coral" : isDone ? "text-slate" : "text-green"}>
-          {isLive
-            ? "● Live"
-            : match.status === "WALKOVER"
-              ? "Walkover"
-              : isDone
-                ? "Final"
-                : [
-                    match.scheduledAt ? timeFormatter.format(new Date(match.scheduledAt)) : null,
-                    match.courtName ?? (match.scheduledAt ? null : "No court yet"),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+  // Owner request (2026-12-05): "they can only click the matches if they
+  // are already assigned courts." A match still waiting for the desk to
+  // give it a court is shown, greyed out, but cannot be opened — so an
+  // umpire cannot start scoring a match the TV has nowhere to show. A
+  // match already being scored or finished stays open, whatever its
+  // court.
+  const locked = match.status === "SCHEDULED" && match.courtName === null;
+  const time = match.scheduledAt ? timeFormatter.format(new Date(match.scheduledAt)) : null;
+
+  const body = (
+    <>
+      <div className="flex items-start justify-between gap-3">
+        {/* The court first and biggest: "indicate in the names what court
+            they are assigned … so the umpire will know what team to
+            select whereever court he is assigned." */}
+        {match.courtName ? (
+          <span className="bg-green text-navy-900 font-display rounded-lg px-3 py-1 text-xl leading-none font-extrabold uppercase">
+            {match.courtName}
+          </span>
+        ) : (
+          <span className="border-line text-slate font-jetbrains rounded-lg border px-2 py-1 text-[11px] font-bold tracking-[0.14em] uppercase">
+            {isDone ? "Finished" : "No court yet"}
+          </span>
+        )}
+        <span
+          className={`font-jetbrains text-right text-[11px] font-bold tracking-[0.14em] uppercase ${
+            isLive ? "text-coral" : isDone ? "text-slate" : "text-green"
+          }`}
+        >
+          {isLive ? "● Live" : match.status === "WALKOVER" ? "Walkover" : isDone ? "Final" : time}
         </span>
       </div>
+      <span className="font-jetbrains text-slate text-[11px] font-bold tracking-[0.14em] uppercase">
+        {match.categoryName} · {matchRoundLabel(match)}
+      </span>
       {match.teams.map((team, index) => {
         const isWinner = match.winnerTeamIndex === index;
         return (
           <div
             key={index}
             className={`flex items-center justify-between gap-3 text-base ${
-              isDone && !isWinner ? "text-slate" : "text-bone font-semibold"
+              (isDone && !isWinner) || locked ? "text-slate" : "text-bone font-semibold"
             }`}
           >
             <span>{teamName(team)}</span>
@@ -68,6 +77,32 @@ function MatchRow({ match }: { match: UmpireMatchView }) {
       {isLive && match.umpireName ? (
         <span className="text-slate text-xs">Being scored by {match.umpireName}</span>
       ) : null}
+      {locked ? (
+        <span className="text-slate text-xs">
+          Waiting for the desk to assign a court. It opens here by itself once they do.
+        </span>
+      ) : null}
+    </>
+  );
+
+  if (locked) {
+    return (
+      <div
+        aria-disabled="true"
+        className="bg-navy-800/50 border-line flex flex-col gap-2 rounded-xl border border-dashed p-4"
+      >
+        {body}
+      </div>
+    );
+  }
+  return (
+    <Link
+      href={`/umpire/match/${match.id}`}
+      className={`bg-navy-800 flex flex-col gap-2 rounded-xl border p-4 active:opacity-80 ${
+        isLive ? "border-coral" : match.courtName && !isDone ? "border-green" : "border-line"
+      }`}
+    >
+      {body}
     </Link>
   );
 }

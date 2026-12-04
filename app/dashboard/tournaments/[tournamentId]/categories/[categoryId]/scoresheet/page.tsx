@@ -5,6 +5,7 @@ import { ScoresheetView } from "@/features/tournaments/components/scoresheet-vie
 import { courtService } from "@/services/court/court.service";
 import { tournamentDisplayService } from "@/services/display/tournament-display.service";
 import { formatTeamPoolNumber } from "@/services/tournaments/bracket-generator";
+import { parseMatchSettings } from "@/services/tournaments/match-settings";
 import { matchService } from "@/services/tournaments/match.service";
 import { tournamentService } from "@/services/tournaments/tournament.service";
 
@@ -154,6 +155,11 @@ export default async function ScoresheetPage({ params }: ScoresheetPageProps) {
       tournamentName={category.tournament.name}
       matches={scheduledMatches}
       defaultDate={defaultDate}
+      shownOnTv={
+        !parseMatchSettings(category.tournament.matchSettings).tvHiddenCategoryIds.includes(
+          categoryId,
+        )
+      }
       courts={courtOptions}
       stageOptions={[
         {

@@ -225,8 +225,8 @@ function GameSetup({
           in a court box until the desk assigns one. */}
       {withFormat && !view.courtName ? (
         <p className="border-coral text-bone rounded-xl border px-4 py-3 text-sm">
-          <strong>No court assigned yet.</strong> You can start scoring, but ask the desk to assign
-          this match to a court so it shows on the TV.
+          <strong>No court assigned yet.</strong> This match cannot be started until the desk
+          assigns it a court. Ask the desk, then come back to it from the match list.
         </p>
       ) : null}
       {withFormat ? (
@@ -300,8 +300,19 @@ function GameSetup({
         options={teamOptions}
       />
 
-      <button type="button" className={PRIMARY} disabled={busy} onClick={handleStart}>
-        {busy ? "Starting…" : `Start game ${gameNumber}`}
+      {/* Game 1 needs a court (owner request, 2026-12-05); a match already
+          under way is never blocked between games. */}
+      <button
+        type="button"
+        className={PRIMARY}
+        disabled={busy || (withFormat && !view.courtName)}
+        onClick={handleStart}
+      >
+        {busy
+          ? "Starting…"
+          : withFormat && !view.courtName
+            ? "Waiting for a court"
+            : `Start game ${gameNumber}`}
       </button>
     </div>
   );
