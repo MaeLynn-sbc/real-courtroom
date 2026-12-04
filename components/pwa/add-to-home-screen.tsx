@@ -67,6 +67,8 @@ export function AddToHomeScreenBanner() {
   const isKiosk =
     pathname.startsWith("/tv") ||
     pathname.startsWith("/tourtv") ||
+    pathname.startsWith("/ttv") ||
+    pathname.startsWith("/scroll") ||
     pathname.startsWith("/display") ||
     pathname.startsWith("/phone");
 

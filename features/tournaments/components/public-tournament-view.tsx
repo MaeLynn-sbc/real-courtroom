@@ -181,27 +181,29 @@ export async function PublicTournamentView({
                         Winners
                       </h3>
                       <dl className="mt-2 flex flex-col gap-2">
-                        {PODIUM_PLACES.map((place, placeIndex) => {
-                          const teamId = medals[place.key];
-                          return (
-                            <div key={place.key} className="flex flex-col sm:flex-row sm:gap-4">
-                              <dt className="font-jetbrains text-slate w-40 shrink-0 text-[11px] font-bold tracking-[0.14em] uppercase sm:pt-1">
-                                {place.label}
-                              </dt>
-                              <dd
-                                className={
-                                  teamId
-                                    ? placeIndex === 0
-                                      ? "text-bone text-xl font-extrabold"
-                                      : "text-bone text-base font-semibold"
-                                    : "text-slate text-sm"
-                                }
-                              >
-                                {teamId ? (teamNames[teamId] ?? "Unknown team") : "To be decided"}
-                              </dd>
-                            </div>
-                          );
-                        })}
+                        {PODIUM_PLACES.filter((place) => medals[place.key] !== null).map(
+                          (place, placeIndex) => {
+                            const teamId = medals[place.key];
+                            return (
+                              <div key={place.key} className="flex flex-col sm:flex-row sm:gap-4">
+                                <dt className="font-jetbrains text-slate w-40 shrink-0 text-[11px] font-bold tracking-[0.14em] uppercase sm:pt-1">
+                                  {place.label}
+                                </dt>
+                                <dd
+                                  className={
+                                    teamId
+                                      ? placeIndex === 0
+                                        ? "text-bone text-xl font-extrabold"
+                                        : "text-bone text-base font-semibold"
+                                      : "text-slate text-sm"
+                                  }
+                                >
+                                  {teamId ? (teamNames[teamId] ?? "Unknown team") : "To be decided"}
+                                </dd>
+                              </div>
+                            );
+                          },
+                        )}
                       </dl>
                     </div>
                   );

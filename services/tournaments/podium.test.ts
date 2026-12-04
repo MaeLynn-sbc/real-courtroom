@@ -21,13 +21,28 @@ describe("categoryPodium", () => {
     ).toBeNull();
   });
 
-  it("names the 2nd runner-up as soon as the bronze match ends", () => {
+  it("waits for every match of the category, not just the final", () => {
+    // Bronze done, final not yet.
     expect(
       categoryPodium([
         match("BRONZE", "COMPLETED", "c", "e", "e"),
         match("FINAL", "SCHEDULED", "a", "d", null),
       ]),
-    ).toEqual({ championTeamId: null, firstRunnerUpTeamId: null, secondRunnerUpTeamId: "e" });
+    ).toBeNull();
+    // Final done, bronze still being played.
+    expect(
+      categoryPodium([
+        match("FINAL", "COMPLETED", "a", "d", "a"),
+        match("BRONZE", "IN_PROGRESS", "c", "e", null),
+      ]),
+    ).toBeNull();
+    // Final done, a leftover elimination match never played.
+    expect(
+      categoryPodium([
+        match("FINAL", "COMPLETED", "a", "d", "a"),
+        match(null, "SCHEDULED", "x", "y", null),
+      ]),
+    ).toBeNull();
   });
 
   it("names all three once both are finished, whichever side won", () => {

@@ -74,7 +74,10 @@ function boardSlides(board: TournamentDisplayCategoryBoard): TvSlide[] {
   const slides: TvSlide[] = [];
 
   // The winners come first: once a category is decided, that is the news.
-  if (board.podium) {
+  // …for a while: `showOnTv` goes false some minutes after the final
+  // (see the display service), and the screen returns to the categories
+  // still playing. Undefined (an older feed) counts as "show".
+  if (board.podium && board.podium.showOnTv !== false) {
     slides.push({ kind: "podium", title: board.name, podium: board.podium });
   }
 

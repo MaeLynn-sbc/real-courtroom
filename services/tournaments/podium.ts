@@ -6,9 +6,13 @@
 //   1st runner-up   loser of the final
 //   2nd runner-up   winner of the battle for bronze
 //
-// Read straight off the finished FINAL and BRONZE matches, so it fills
-// in as they finish — the 2nd runner-up is usually known first. Pure:
-// no database.
+// Read straight off the finished FINAL and BRONZE matches. Pure: no
+// database.
+//
+// Owner (2026-12-05): "winners box will only appear if all the matches
+// are done for a certain category" — so there is no half-filled list:
+// nothing is returned until the final is decided AND no match of the
+// category is still waiting or being played.
 
 export interface PodiumMatch {
   stage: string | null;
@@ -38,20 +42,22 @@ function decided(matches: PodiumMatch[], stage: string): PodiumMatch | null {
   return found[found.length - 1] ?? null;
 }
 
-// Null until at least one place is known.
+const STILL_OPEN = new Set(["SCHEDULED", "IN_PROGRESS"]);
+
+// Null until the whole category is finished. The 2nd runner-up stays
+// null when no bronze match was played — callers leave that place out.
 export function categoryPodium(matches: PodiumMatch[]): Podium | null {
   const final = decided(matches, "FINAL");
-  const bronze = decided(matches, "BRONZE");
-  if (!final && !bronze) {
+  const stillPlaying = matches.some(
+    (match) => match.team2Id !== null && STILL_OPEN.has(match.status),
+  );
+  if (!final || stillPlaying) {
     return null;
   }
+  const bronze = decided(matches, "BRONZE");
   return {
-    championTeamId: final?.winnerTeamId ?? null,
-    firstRunnerUpTeamId: final
-      ? final.winnerTeamId === final.team1Id
-        ? final.team2Id
-        : final.team1Id
-      : null,
+    championTeamId: final.winnerTeamId,
+    firstRunnerUpTeamId: final.winnerTeamId === final.team1Id ? final.team2Id : final.team1Id,
     secondRunnerUpTeamId: bronze?.winnerTeamId ?? null,
   };
 }

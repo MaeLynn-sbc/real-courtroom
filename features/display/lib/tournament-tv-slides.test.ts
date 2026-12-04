@@ -108,3 +108,23 @@ describe("wildcard race", () => {
     expect(buildTvSlides([board]).some((slide) => slide.kind === "wildcards")).toBe(false);
   });
 });
+
+describe("winners", () => {
+  const places = [
+    { label: "Champion", team: "A / B" },
+    { label: "1st runner-up", team: "C / D" },
+    { label: "2nd runner-up", team: "E / F" },
+  ];
+
+  it("lead a category's screens while the TV is still showing them", () => {
+    const kinds = buildTvSlides([{ ...board, podium: { places, showOnTv: true } }])
+      .filter((slide) => slide.kind !== "courts")
+      .map((slide) => slide.kind);
+    expect(kinds[0]).toBe("podium");
+  });
+
+  it("leave the TV once their time is up", () => {
+    const slides = buildTvSlides([{ ...board, podium: { places, showOnTv: false } }]);
+    expect(slides.some((slide) => slide.kind === "podium")).toBe(false);
+  });
+});
