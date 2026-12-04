@@ -349,6 +349,54 @@ export function TournamentTvBoardSlide({ slide }: { slide: Exclude<TvSlide, { ki
     );
   }
 
+  if (slide.kind === "podium") {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
+        <SlideHeading title={slide.title} subtitle="Winners" />
+        <div className="flex flex-col gap-3">
+          {slide.podium.places.map((place, index) => (
+            <div
+              key={place.label}
+              className={cn(
+                "bg-navy-800 flex min-w-0 items-center gap-6 rounded-2xl border px-6",
+                index === 0 ? "border-green py-5" : "border-line py-3",
+              )}
+            >
+              <span
+                className={cn(
+                  "font-jetbrains w-[230px] shrink-0 font-extrabold tracking-widest uppercase",
+                  index === 0 ? "text-green text-[24px]" : "text-slate text-[18px]",
+                )}
+              >
+                {place.label}
+              </span>
+              <div
+                className={cn(
+                  "min-w-0 flex-1 leading-tight font-extrabold",
+                  index === 0 ? "text-bone text-[40px]" : "text-bone text-[28px]",
+                  place.team ? null : "text-slate font-normal",
+                )}
+              >
+                {place.team ? (
+                  place.team.split(" / ").map((name, nameIndex) => (
+                    <span
+                      key={nameIndex}
+                      className="block w-full overflow-hidden text-ellipsis whitespace-nowrap"
+                    >
+                      {name}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-[20px]">To be decided</span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   if (slide.kind === "playoff") {
     const { playoff } = slide;
     return (

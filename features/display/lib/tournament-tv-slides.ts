@@ -2,6 +2,7 @@ import type {
   TournamentDisplayBoardMatch,
   TournamentDisplayCategoryBoard,
   TournamentDisplayPlayoff,
+  TournamentDisplayPodium,
   TournamentDisplayResult,
   TournamentDisplayStandingRow,
   TournamentDisplayWildcards,
@@ -43,6 +44,8 @@ export type TvSlide =
   // Owner request (2026-12-04): the third-placed teams ranked for the
   // wildcard places, straight after the standings they come from.
   | { kind: "wildcards"; title: string; wildcards: TournamentDisplayWildcards }
+  // Owner request (2026-12-05): the winners of a finished category.
+  | { kind: "podium"; title: string; podium: TournamentDisplayPodium }
   // Owner request (2026-12-04): the quarterfinals (or semifinals) as the
   // standings stand, and the road from there to the final.
   | { kind: "playoff"; title: string; playoff: TournamentDisplayPlayoff }
@@ -50,6 +53,10 @@ export type TvSlide =
   | { kind: "matches"; title: string; subtitle: string; matches: TournamentDisplayBoardMatch[] }
   // Short lists side by side — the knockout rounds, left to right.
   | { kind: "bracket"; title: string; columns: TvMatchColumn[] };
+
+export function isStillToPlay(match: TournamentDisplayBoardMatch): boolean {
+  return match.status !== "COMPLETED" && match.status !== "WALKOVER";
+}
 
 function chunk<T>(items: T[], size: number): T[][] {
   const chunks: T[][] = [];
@@ -65,6 +72,11 @@ function pageLabel(label: string, page: number, pages: number): string {
 
 function boardSlides(board: TournamentDisplayCategoryBoard): TvSlide[] {
   const slides: TvSlide[] = [];
+
+  // The winners come first: once a category is decided, that is the news.
+  if (board.podium) {
+    slides.push({ kind: "podium", title: board.name, podium: board.podium });
+  }
 
   chunk(
     board.standings.filter((pool) => pool.rows.length > 0),
@@ -87,7 +99,16 @@ function boardSlides(board: TournamentDisplayCategoryBoard): TvSlide[] {
     }
   };
 
-  for (const group of board.groups) {
+  // Owner request (2026-12-05): "in the scroll and the sched lists,
+  // remove the matches that are already done." A finished match has its
+  // moment in Latest results and in the standings; the schedule shows
+  // only what is still to be played, and a bracket with nothing left
+  // drops off the screen.
+  const upcomingGroups = board.groups
+    .map((group) => ({ ...group, matches: group.matches.filter(isStillToPlay) }))
+    .filter((group) => group.matches.length > 0);
+
+  for (const group of upcomingGroups) {
     if (group.matches.length > MATCHES_PER_COLUMN) {
       // Too long for a column (a pool's round robin, a big first round):
       // gets screens of its own.

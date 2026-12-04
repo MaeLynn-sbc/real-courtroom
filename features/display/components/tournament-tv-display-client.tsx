@@ -468,7 +468,13 @@ export function TournamentTvDisplayClient({
   return (
     <div
       ref={containerRef}
-      className="bg-navy-900 text-bone relative flex h-dvh flex-col gap-6 overflow-hidden p-8"
+      // The scroll layout keeps the header and margins small: the venue
+      // TV is a 32-inch (owner, 2026-12-05), and every pixel saved up
+      // here goes to the courts and the scrolling panel.
+      className={cn(
+        "bg-navy-900 text-bone relative flex h-dvh flex-col overflow-hidden",
+        layout === "scroll" ? "gap-3 p-4" : "gap-6 p-8",
+      )}
     >
       {!started && (
         <div className="bg-navy-900/95 absolute inset-0 z-10 flex items-center justify-center">
@@ -499,7 +505,9 @@ export function TournamentTvDisplayClient({
             // real one confirmed this: ~3:1), and object-contain inside
             // a square would shrink one down to an unreadable sliver.
             // Still centers/contains a genuinely square logo fine too.
-            <div className="relative h-20 w-64 shrink-0">
+            <div
+              className={cn("relative shrink-0", layout === "scroll" ? "h-12 w-40" : "h-20 w-64")}
+            >
               <Image
                 src={data.tournamentLogoUrl}
                 alt={data.tournamentName ?? "Tournament logo"}
@@ -522,7 +530,7 @@ export function TournamentTvDisplayClient({
             group (not nested inside either), so the row's own
             justify-between naturally centers it in the gap between
             them instead of crowding either side. */}
-        <Logo size="2xl" className="opacity-70" />
+        <Logo size={layout === "scroll" ? "lg" : "2xl"} className="opacity-70" />
 
         {/* Owner request (2026-08-15): "put this above live updates
             every 10 seconds to save space" — clock stacked on top,
@@ -893,14 +901,20 @@ function CourtColumn({
   const showScore = current ? current.status === "IN_PROGRESS" && current.scores.length > 0 : false;
 
   return (
-    <div className="border-green/60 bg-navy-800 flex min-w-0 flex-col gap-2 rounded-2xl border-2 px-4 py-3">
+    // Owner request (2026-12-05): "can u make this occupy a bigger space
+    // atleast so people can see the live scores" — the venue TV is a
+    // 32-inch read from the courts. A tall card, big names, and a score
+    // tile as large as the two name lines beside it. The team number sits
+    // in front of the first name (no column of its own) and the serving
+    // dots under the score, so the names get almost the whole width.
+    <div className="border-green/60 bg-navy-800 flex min-h-[230px] min-w-0 flex-col gap-2 rounded-2xl border-2 px-4 py-3 2xl:min-h-[280px] 2xl:px-5 2xl:py-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-jetbrains text-[20px] leading-none font-extrabold tracking-widest uppercase">
+        <span className="font-jetbrains text-[22px] leading-none font-extrabold tracking-widest uppercase 2xl:text-[26px]">
           {courtName}
         </span>
         <span className="flex shrink-0 items-center gap-2">
           {current && current.status === "SCHEDULED" && matchTime(current) ? (
-            <span className="font-jetbrains text-slate text-sm font-bold">
+            <span className="font-jetbrains text-slate text-base font-bold">
               {matchTime(current)}
             </span>
           ) : null}
@@ -908,8 +922,8 @@ function CourtColumn({
             <span
               className={
                 badge.tone === "now"
-                  ? "bg-green/15 text-green rounded-full px-2 py-0.5 text-xs font-semibold uppercase"
-                  : "bg-court-blue/15 text-court-blue rounded-full px-2 py-0.5 text-xs font-semibold uppercase"
+                  ? "bg-green/15 text-green rounded-full px-2.5 py-0.5 text-sm font-semibold uppercase"
+                  : "bg-court-blue/15 text-court-blue rounded-full px-2.5 py-0.5 text-sm font-semibold uppercase"
               }
             >
               {badge.label}
@@ -920,67 +934,71 @@ function CourtColumn({
 
       {current ? (
         <>
-          {current.stageLabel ? (
-            <span className="font-jetbrains text-green block w-full overflow-hidden text-[13px] leading-tight font-extrabold tracking-wider text-ellipsis whitespace-nowrap uppercase">
-              {current.stageLabel}
-            </span>
-          ) : null}
-          <span className="text-slate block w-full overflow-hidden text-[13px] leading-tight text-ellipsis whitespace-nowrap">
-            {current.categoryLabel}
+          <span className="block w-full overflow-hidden text-[14px] leading-tight text-ellipsis whitespace-nowrap">
+            {current.stageLabel ? (
+              <span className="font-jetbrains text-green font-extrabold tracking-wider uppercase">
+                {current.stageLabel}
+                {" · "}
+              </span>
+            ) : null}
+            <span className="text-slate">{current.categoryLabel}</span>
           </span>
-          {/* One grid for both teams: number, names, score. The names
+          {/* One grid for both teams: names, then the score. The names
               column is only as wide as the longer pair, so the score
               tiles sit right beside the names and line up under each
-              other, however wide the card is. */}
+              other. Sizes step up on a wider screen (px breakpoints, not
+              vw — see TeamsLine). */}
           <div
             className={cn(
-              "grid min-w-0 items-center justify-start gap-x-3 gap-y-2.5",
-              showScore
-                ? "grid-cols-[auto_minmax(0,auto)_auto]"
-                : "grid-cols-[auto_minmax(0,auto)]",
+              "grid min-w-0 flex-1 content-center items-center justify-start gap-x-4 gap-y-3",
+              showScore ? "grid-cols-[minmax(0,auto)_auto]" : "grid-cols-[minmax(0,auto)]",
             )}
           >
             {([current.team1, current.team2] as const).map((team, index) => (
               <div key={index} className="contents">
-                <span className="text-green min-w-[26px] text-[17px] leading-none font-bold 2xl:min-w-[30px] 2xl:text-[20px]">
-                  {team.number ?? ""}
-                </span>
-                {/* Sized by the SCREEN's width class (px breakpoints — not vw,
-                    which is banned here): a 720p TV gets a size that
-                    still fits a long name beside the score. */}
-                <div className="min-w-0 text-[19px] leading-[1.2] font-bold 2xl:text-[22px]">
+                <div className="min-w-0 text-[25px] leading-[1.15] font-bold 2xl:text-[32px]">
                   {team.names.map((name, nameIndex) => (
                     <span
                       key={nameIndex}
                       className="block w-full overflow-hidden text-ellipsis whitespace-nowrap"
                     >
+                      {nameIndex === 0 && team.number ? (
+                        <span className="text-green mr-2 text-[0.75em]">{team.number}</span>
+                      ) : null}
                       {name}
                     </span>
                   ))}
                 </div>
                 {showScore ? (
-                  <span className="flex shrink-0 items-center gap-1.5 pl-1 leading-none tabular-nums 2xl:gap-2 2xl:pl-2">
+                  <span className="flex shrink-0 items-center gap-2 leading-none tabular-nums">
                     {current.scores.slice(0, -1).map((game, gameIndex) => (
                       <span
                         key={gameIndex}
-                        className="font-display text-slate text-[24px] font-bold"
+                        className="font-display text-slate text-[28px] font-bold"
                       >
                         {game[index]}
                       </span>
                     ))}
-                    <span className="bg-bone text-navy-900 font-display min-w-[50px] rounded-lg px-1.5 py-1 text-center text-[38px] font-extrabold 2xl:min-w-[60px] 2xl:px-2 2xl:text-[44px]">
-                      {current.scores[current.scores.length - 1][index]}
-                    </span>
-                    <span
-                      className={cn(
-                        // Fixed width for two dots, so nothing moves
-                        // when the serve passes to the second server.
-                        "w-[22px] text-left text-[11px] whitespace-nowrap 2xl:w-[26px] 2xl:text-[13px]",
-                        current.servingTeam === index ? "text-green" : "text-transparent",
-                      )}
-                      aria-hidden="true"
-                    >
-                      {current.servingTeam === index ? (current.servingDots ?? "●") : "●"}
+                    <span className="flex flex-col items-center gap-0.5">
+                      <span
+                        className={cn(
+                          "bg-bone text-navy-900 font-display min-w-[72px] rounded-xl px-2 py-0.5 text-center text-[54px] font-extrabold 2xl:min-w-[92px] 2xl:text-[68px]",
+                          current.servingTeam === index ? "ring-green ring-4" : null,
+                        )}
+                      >
+                        {current.scores[current.scores.length - 1][index]}
+                      </span>
+                      {/* Always takes its line, so nothing moves when
+                          the serve changes hands. */}
+                      <span
+                        className={cn(
+                          "text-[11px] leading-none whitespace-nowrap",
+                          current.servingTeam === index ? "text-green" : "text-transparent",
+                        )}
+                        aria-hidden="true"
+                      >
+                        {current.servingTeam === index ? (current.servingDots ?? "●") : "●"}
+                      </span>
                     </span>
                   </span>
                 ) : null}
@@ -989,7 +1007,7 @@ function CourtColumn({
           </div>
         </>
       ) : (
-        <span className="text-green flex flex-1 items-center justify-center py-6 text-[40px] leading-none font-extrabold uppercase">
+        <span className="text-green flex flex-1 items-center justify-center text-[52px] leading-none font-extrabold uppercase 2xl:text-[64px]">
           Available
         </span>
       )}

@@ -10,6 +10,7 @@ import { formatTeamPoolNumber } from "@/services/tournaments/bracket-generator";
 import { parseMatchSettings } from "@/services/tournaments/match-settings";
 import { matchService } from "@/services/tournaments/match.service";
 import { categoryRules } from "@/services/tournaments/playoff-picture";
+import { categoryPodium, PODIUM_PLACES } from "@/services/tournaments/podium";
 import { standingsService } from "@/services/tournaments/standings.service";
 import { tournamentService } from "@/services/tournaments/tournament.service";
 
@@ -167,6 +168,44 @@ export async function PublicTournamentView({
                 <p className="font-jetbrains text-slate mt-1 text-[11px] tracking-[0.14em] uppercase">
                   {FORMAT_LABELS[category.format] ?? category.format}
                 </p>
+                {(() => {
+                  // Owner request (2026-12-05): the winners, once the
+                  // medal matches are finished.
+                  const medals = categoryPodium(matches);
+                  if (!medals) {
+                    return null;
+                  }
+                  return (
+                    <div className="border-green bg-navy-800 mt-4 max-w-3xl rounded-xl border-2 px-5 py-4">
+                      <h3 className="font-jetbrains text-green text-[11px] font-bold tracking-[0.18em] uppercase">
+                        Winners
+                      </h3>
+                      <dl className="mt-2 flex flex-col gap-2">
+                        {PODIUM_PLACES.map((place, placeIndex) => {
+                          const teamId = medals[place.key];
+                          return (
+                            <div key={place.key} className="flex flex-col sm:flex-row sm:gap-4">
+                              <dt className="font-jetbrains text-slate w-40 shrink-0 text-[11px] font-bold tracking-[0.14em] uppercase sm:pt-1">
+                                {place.label}
+                              </dt>
+                              <dd
+                                className={
+                                  teamId
+                                    ? placeIndex === 0
+                                      ? "text-bone text-xl font-extrabold"
+                                      : "text-bone text-base font-semibold"
+                                    : "text-slate text-sm"
+                                }
+                              >
+                                {teamId ? (teamNames[teamId] ?? "Unknown team") : "To be decided"}
+                              </dd>
+                            </div>
+                          );
+                        })}
+                      </dl>
+                    </div>
+                  );
+                })()}
                 {standings.format === "ROUND_ROBIN" ? (
                   <details className="border-line bg-navy-800 mt-4 max-w-3xl rounded-xl border px-4 py-3">
                     <summary className="font-jetbrains text-bone cursor-pointer text-[11px] font-bold tracking-[0.18em] uppercase">

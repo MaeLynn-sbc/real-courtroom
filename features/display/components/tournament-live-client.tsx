@@ -1,5 +1,6 @@
 "use client";
 
+import { isStillToPlay } from "@/features/display/lib/tournament-tv-slides";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 
@@ -288,6 +289,32 @@ function CategorySection({
     <section className="flex flex-col gap-3">
       <SectionTitle id={`category-${index}`}>{board.name}</SectionTitle>
 
+      {board.podium ? (
+        <div className="bg-navy-800 border-green rounded-xl border-2 p-3.5">
+          <h3 className="font-jetbrains text-green mb-1 text-xs font-extrabold tracking-widest uppercase">
+            Winners
+          </h3>
+          {board.podium.places.map((place, placeIndex) => (
+            <div key={place.label} className="border-line border-t py-2 first:border-t-0">
+              <p className="font-jetbrains text-slate text-[10px] font-bold tracking-widest uppercase">
+                {place.label}
+              </p>
+              <p
+                className={`leading-snug break-words ${
+                  place.team
+                    ? placeIndex === 0
+                      ? "text-bone text-[18px] font-extrabold"
+                      : "text-bone text-[15px] font-semibold"
+                    : "text-slate text-[13px]"
+                }`}
+              >
+                {place.team ?? "To be decided"}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
       {board.rules?.length ? (
         <details className="bg-navy-800 border-line rounded-xl border p-3.5">
           <summary className="font-jetbrains text-bone cursor-pointer text-xs font-extrabold tracking-widest uppercase">
@@ -461,19 +488,24 @@ function CategorySection({
         </div>
       ) : null}
 
-      {board.groups.map((group) => (
-        <div
-          key={group.label}
-          className="bg-navy-800 border-line rounded-xl border px-3.5 pt-3.5 pb-1"
-        >
-          <h3 className="font-jetbrains text-bone mb-2 text-xs font-extrabold tracking-widest uppercase">
-            {group.playoff ? group.label : `Schedule · ${group.label}`}
-          </h3>
-          {byTime(group.matches).map((match) => (
-            <ScheduleRow key={match.id} match={match} />
-          ))}
-        </div>
-      ))}
+      {/* Only what is still to be played (owner request, 2026-12-05):
+          finished matches are under Latest results. */}
+      {board.groups
+        .map((group) => ({ ...group, matches: group.matches.filter(isStillToPlay) }))
+        .filter((group) => group.matches.length > 0)
+        .map((group) => (
+          <div
+            key={group.label}
+            className="bg-navy-800 border-line rounded-xl border px-3.5 pt-3.5 pb-1"
+          >
+            <h3 className="font-jetbrains text-bone mb-2 text-xs font-extrabold tracking-widest uppercase">
+              {group.playoff ? group.label : `Schedule · ${group.label}`}
+            </h3>
+            {byTime(group.matches).map((match) => (
+              <ScheduleRow key={match.id} match={match} />
+            ))}
+          </div>
+        ))}
     </section>
   );
 }

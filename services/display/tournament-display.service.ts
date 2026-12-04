@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { courtService } from "@/services/court/court.service";
 import { STAGE_LABELS } from "@/lib/match-stage";
 import { formatTeamPoolNumber } from "@/services/tournaments/bracket-generator";
+import { categoryPodium, PODIUM_PLACES } from "@/services/tournaments/podium";
 import { standingsService } from "@/services/tournaments/standings.service";
 import { dayBreakOf, parseMatchSettings } from "@/services/tournaments/match-settings";
 import {
@@ -107,7 +108,8 @@ export interface TournamentDisplayResult extends TournamentDisplayBoardMatch {
   label: string;
 }
 
-export const TV_RECENT_RESULTS = 5;
+// Owner (2026-12-05): "only the last 3 or 4 matches" — four.
+export const TV_RECENT_RESULTS = 4;
 
 // Courts the knockout rounds are spread over when estimating their
 // times — the venue's three.
@@ -155,6 +157,10 @@ export interface TournamentDisplayPlayoff {
   laterTimes?: (string | null)[];
 }
 
+export interface TournamentDisplayPodium {
+  places: { label: string; team: string | null }[];
+}
+
 export interface TournamentDisplayWildcards {
   spots: number;
   rows: TournamentDisplayWildcardRow[];
@@ -175,6 +181,10 @@ export interface TournamentDisplayCategoryBoard {
   // for a screen still holding the previous version of the feed.
   rules?: string[];
   playoff?: TournamentDisplayPlayoff | null;
+  // Owner request (2026-12-05): the winners, once the medal matches are
+  // finished — champion, 1st runner-up (lost the final), 2nd runner-up
+  // (won the bronze match). A place still undecided is null.
+  podium?: TournamentDisplayPodium | null;
   // "Pool A", "Round 1", "Semifinal" … in playing order.
   groups: { label: string; playoff: boolean; matches: TournamentDisplayBoardMatch[] }[];
 }
@@ -691,6 +701,16 @@ export class TournamentDisplayService {
             }
           : null;
 
+      const medals = categoryPodium(category.matches);
+      const podium: TournamentDisplayPodium | null = medals
+        ? {
+            places: PODIUM_PLACES.map((place) => ({
+              label: place.label,
+              team: medals[place.key] ? nameOf(medals[place.key]) : null,
+            })),
+          }
+        : null;
+
       const isRoundRobin = category.format === "ROUND_ROBIN";
       const groups: TournamentDisplayCategoryBoard["groups"] = [];
       for (const match of category.matches) {
@@ -736,6 +756,7 @@ export class TournamentDisplayService {
         wildcards,
         rules,
         playoff,
+        podium,
         groups,
       });
     }
