@@ -187,3 +187,28 @@ describe("playoffTimes", () => {
     expect(playoffTimes(picture, null, 20, 3).pairings).toEqual([null, null]);
   });
 });
+
+describe("one bracket (owner request 2026-12-05: 7 teams, semis right after)", () => {
+  it("sends the top four to the semifinals, 1st v 4th and 2nd v 3rd", () => {
+    const picture = playoffPicture(pool("A", [20, 10, -10, -20]));
+    expect(picture?.firstRound).toBe("Semifinals");
+    expect(picture?.complete).toBe(true);
+    expect(picture?.pairings.map((p) => [p.slot, p.team1.teamId, p.team2.teamId])).toEqual([
+      ["1st place v 4th place", "A1", "A4"],
+      ["2nd place v 3rd place", "A2", "A3"],
+    ]);
+    expect(picture?.later).toHaveLength(2);
+  });
+
+  it("has no playoff with fewer than four teams", () => {
+    expect(playoffPicture(pool("A", [20, 10, -10, -20]).slice(0, 3))).toBeNull();
+  });
+
+  it("explains the top-4 rule", () => {
+    const lines = categoryRules({ poolCount: 1, formats: DEFAULT_MATCH_SETTINGS.formats });
+    expect(lines.join(" ")).toContain("1st place v 4th place");
+    expect(categoryRules({ poolCount: 0, formats: DEFAULT_MATCH_SETTINGS.formats })).toHaveLength(
+      2,
+    );
+  });
+});

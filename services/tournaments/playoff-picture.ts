@@ -32,10 +32,15 @@ import { calculateWildcardRace, wildcardSpots } from "@/services/tournaments/wil
 //     place them (worked through in wildcardPlacement below).
 //   2 brackets → top 2 of each = 4 → semifinals, crossed over:
 //     SF 1: 1st A v 2nd B · SF 2: 1st B v 2nd A
+//   1 bracket (4 teams or more) → top 4 → semifinals:
+//     SF 1: 1st v 4th · SF 2: 2nd v 3rd
 // Any other bracket count: no picture (null) — the organizers pair the
 // playoff by hand.
 
 const DIRECT_PER_POOL = 2;
+// One bracket only: the top four of it play the semifinals.
+const SINGLE_BRACKET_SEMIFINALISTS = 4;
+const PLACE_NAMES = ["1st", "2nd", "3rd", "4th"];
 
 // Owner (2026-12-04): after the semifinals, "battle for bronze and
 // finals … battle for gold".
@@ -88,10 +93,35 @@ function groupPools(rows: RoundRobinStandingRow[]): Map<string, RoundRobinStandi
 // `rows` as standings.service.ts returns them: ranked inside each bracket.
 export function playoffPicture(rows: RoundRobinStandingRow[]): PlayoffPicture | null {
   const pools = groupPools(rows);
-  if (!pools || (pools.size !== 2 && pools.size !== 3)) {
+  if (!pools || pools.size < 1 || pools.size > 3) {
     return null;
   }
   const labels = Array.from(pools.keys()).sort();
+  // Owner request (2026-12-05), Women's with 7 teams: "it will be round
+  // robin for 7 teams and semis right after." One bracket: everyone
+  // plays everyone, the top 4 go to the semifinals, 1st v 4th and
+  // 2nd v 3rd.
+  if (pools.size === 1) {
+    const only = pools.get(labels[0]) ?? [];
+    if (only.length < SINGLE_BRACKET_SEMIFINALISTS) {
+      return null;
+    }
+    const place = (index: number): PlayoffSeed => ({
+      seed: index + 1,
+      teamId: only[index].teamId,
+      poolLabel: only[index].poolLabel ?? "",
+      via: `${PLACE_NAMES[index]} place`,
+    });
+    return {
+      complete: only.every((row) => row.played >= only.length - 1),
+      firstRound: "Semifinals",
+      pairings: [
+        { label: "Semifinal 1", slot: "1st place v 4th place", team1: place(0), team2: place(3) },
+        { label: "Semifinal 2", slot: "2nd place v 3rd place", team1: place(1), team2: place(2) },
+      ],
+      later: [BRONZE_LINE, GOLD_LINE],
+    };
+  }
   if (labels.some((label) => (pools.get(label)?.length ?? 0) < DIRECT_PER_POOL)) {
     return null;
   }
@@ -327,9 +357,22 @@ export function categoryRules({ poolCount, formats }: CategoryRulesInput): strin
     );
   } else {
     lines.push(
-      `Elimination round: every team plays every other team once — ${gameText(formats.pool)}.`,
+      `Elimination round: every team plays every other team once — ${gameText(formats.pool)}.${
+        poolCount === 1 ? " Nobody is out after one loss." : ""
+      }`,
     );
     lines.push("Ranking: most wins, then head-to-head, then point differential.");
+    if (poolCount === 1) {
+      lines.push(
+        "The top 4 go to the semifinals: 1st place v 4th place, and 2nd place v 3rd place. There are no quarterfinals.",
+      );
+      lines.push(
+        "The semifinal winners play the battle for gold (final); the semifinal losers play the battle for bronze.",
+      );
+      lines.push(
+        `Semifinals: ${gameText(formats.semifinal)}. Bronze: ${gameText(formats.bronze)}. Gold: ${gameText(formats.final)}.`,
+      );
+    }
   }
   return lines;
 }
