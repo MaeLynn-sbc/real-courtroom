@@ -13,6 +13,10 @@ import { categoryRules } from "@/services/tournaments/playoff-picture";
 import { categoryPodium, PODIUM_PLACES } from "@/services/tournaments/podium";
 import { standingsService } from "@/services/tournaments/standings.service";
 import { tournamentService } from "@/services/tournaments/tournament.service";
+import {
+  calculateWildcardRace,
+  eliminationRoundIsFinished,
+} from "@/services/tournaments/wildcards";
 
 const FORMAT_LABELS: Record<string, string> = {
   ROUND_ROBIN: "Elimination round, then playoffs",
@@ -249,6 +253,47 @@ export async function PublicTournamentView({
                       teamNames={teamNames}
                       teamPoolNumbers={teamPoolNumbers}
                     />
+                    {/* Owner report (2026-12-05): "the wildcard list doesnt
+                        appear." Only once every elimination match is
+                        finished, same as the TV and the phone page. */}
+                    {(() => {
+                      const race =
+                        standings.format === "ROUND_ROBIN" &&
+                        eliminationRoundIsFinished(standings.rows)
+                          ? calculateWildcardRace(standings.rows)
+                          : null;
+                      if (!race || race.rows.length === 0) return null;
+                      return (
+                        <div className="mt-6">
+                          <h3 className="font-jetbrains text-slate mb-3 text-[11px] font-bold tracking-[0.18em] uppercase">
+                            Wildcards
+                          </h3>
+                          <ul className="border-line bg-navy-800 flex flex-col rounded-xl border">
+                            {race.rows.map((row) => (
+                              <li
+                                key={row.teamId}
+                                className="border-line flex items-center gap-3 border-b px-4 py-2.5 text-sm last:border-b-0"
+                              >
+                                <span
+                                  className={`min-w-0 flex-1 truncate font-medium ${row.qualifies ? "text-bone" : "text-slate"}`}
+                                >
+                                  {teamNames[row.teamId] ?? "Unknown team"}
+                                </span>
+                                <span className="text-slate shrink-0 tabular-nums">
+                                  {row.poolLabel ? `Bracket ${row.poolLabel} · ` : ""}
+                                  {row.wins}–{row.losses} ·{" "}
+                                  {row.pointDifferentialPerMatch > 0 ? "+" : ""}
+                                  {row.pointDifferentialPerMatch.toFixed(1)}
+                                </span>
+                                <span className="font-jetbrains w-20 shrink-0 text-right text-[10px] font-bold tracking-widest uppercase">
+                                  {row.tiedAtCut ? "Tied" : row.qualifies ? "Wildcard" : ""}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>

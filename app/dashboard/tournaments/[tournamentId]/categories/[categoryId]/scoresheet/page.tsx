@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { ScoresheetView } from "@/features/tournaments/components/scoresheet-view";
+import { WildcardRaceTable } from "@/features/tournaments/components/wildcard-race-table";
 import { courtService } from "@/services/court/court.service";
 import { tournamentDisplayService } from "@/services/display/tournament-display.service";
 import { formatTeamPoolNumber } from "@/services/tournaments/bracket-generator";
@@ -11,6 +12,10 @@ import { matchService } from "@/services/tournaments/match.service";
 import { playoffPicture, playoffTimes } from "@/services/tournaments/playoff-picture";
 import { standingsService } from "@/services/tournaments/standings.service";
 import { tournamentService } from "@/services/tournaments/tournament.service";
+import {
+  calculateWildcardRace,
+  eliminationRoundIsFinished,
+} from "@/services/tournaments/wildcards";
 
 interface ScoresheetPageProps {
   params: Promise<{ tournamentId: string; categoryId: string }>;
@@ -168,6 +173,18 @@ export default async function ScoresheetPage({ params }: ScoresheetPageProps) {
   // time. A round drops out of this list once its matches are created.
   const standings = await standingsService.getStandings(categoryId);
   const picture = standings.format === "ROUND_ROBIN" ? playoffPicture(standings.rows) : null;
+  // Owner request (2026-12-05): "make sure to add it in the scoresheet
+  // as well" — the organizer works from this page, so the wildcard list
+  // is here too. Only once every elimination match is finished, same as
+  // everywhere else.
+  const wildcardRace =
+    standings.format === "ROUND_ROBIN" && eliminationRoundIsFinished(standings.rows)
+      ? calculateWildcardRace(standings.rows)
+      : null;
+  const teamNames: Record<string, string> = {};
+  for (const registration of category.registrations) {
+    teamNames[registration.teamId] = teamLabel(registration.team);
+  }
   const settings = parseMatchSettings(category.tournament.matchSettings);
   const existingStages = new Set<string | null>(
     allMatches.filter((match) => match.status !== "CANCELLED").map((match) => match.stage),
@@ -236,6 +253,15 @@ export default async function ScoresheetPage({ params }: ScoresheetPageProps) {
       matches={scheduledMatches}
       defaultDate={defaultDate}
       upcomingKnockout={upcomingKnockout}
+      wildcards={
+        wildcardRace ? (
+          <WildcardRaceTable
+            race={wildcardRace}
+            teamNames={teamNames}
+            teamPoolNumbers={teamPoolNumbers}
+          />
+        ) : null
+      }
       shownOnTv={
         !parseMatchSettings(category.tournament.matchSettings).tvHiddenCategoryIds.includes(
           categoryId,

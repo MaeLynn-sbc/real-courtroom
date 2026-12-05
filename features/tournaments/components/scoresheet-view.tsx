@@ -82,6 +82,9 @@ interface ScoresheetViewProps {
   // Knockout rounds that do not exist yet: the slot in words and an
   // estimated time. Read-only; they become real rows when created.
   upcomingKnockout: { time: string; label: string; text: string }[];
+  // The wildcard list, once the elimination round is finished (drawn by
+  // the page, which has the standings).
+  wildcards?: React.ReactNode;
   courts: ScoresheetCourtOption[];
   stageOptions: ScoresheetStageOption[];
 }
@@ -162,6 +165,7 @@ export function ScoresheetView({
   defaultDate,
   shownOnTv,
   upcomingKnockout,
+  wildcards,
   courts,
   stageOptions,
 }: ScoresheetViewProps) {
@@ -299,6 +303,13 @@ export function ScoresheetView({
               ))}
             </tbody>
           </table>
+        </div>
+      ) : null}
+
+      {wildcards ? (
+        <div className="flex flex-col gap-2">
+          <h2 className="text-lg font-medium">Wildcards</h2>
+          {wildcards}
         </div>
       ) : null}
 
