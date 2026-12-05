@@ -1,4 +1,5 @@
 import { knockoutService } from "@/services/tournaments/knockout.service";
+import { parseMatchSettings, settingsStageFor } from "@/services/tournaments/match-settings";
 import type {
   RecordScoreInput,
   ScheduleMatchInput,
@@ -448,9 +449,38 @@ export class MatchService {
       throw new Error("The walkover winner must be one of the two teams in this match.");
     }
 
-    const match = await prisma.match.update({
-      where: { id: matchId },
-      data: { status: "WALKOVER", winnerTeamId, completedAt: new Date() },
+    // Owner request (2026-12-05), live during the tournament: "winner by
+    // forfeit should have 11-0 score", then "15-0 if walk over for semis
+    // and finals." A forfeit used to save a winner and no score, so the
+    // TV showed a result with nothing beside the names and the winner
+    // got no points toward point differential or the wildcard race. It
+    // now counts as a full game to nothing, at the points this round is
+    // played to, replacing whatever was scored before the team stopped.
+    const category = existing.tournamentCategoryId
+      ? await prisma.tournamentCategory.findUnique({
+          where: { id: existing.tournamentCategoryId },
+          select: { tournament: { select: { matchSettings: true } } },
+        })
+      : null;
+    const points = parseMatchSettings(category?.tournament.matchSettings).formats[
+      settingsStageFor(existing.stage)
+    ].pointsToWin;
+    const winnerIsTeam1 = winnerTeamId === existing.team1Id;
+
+    const match = await prisma.$transaction(async (tx) => {
+      await tx.score.deleteMany({ where: { matchId } });
+      await tx.score.create({
+        data: {
+          matchId,
+          setNumber: 1,
+          team1Score: winnerIsTeam1 ? points : 0,
+          team2Score: winnerIsTeam1 ? 0 : points,
+        },
+      });
+      return tx.match.update({
+        where: { id: matchId },
+        data: { status: "WALKOVER", winnerTeamId, completedAt: new Date() },
+      });
     });
 
     await this.writeAuditLog({
@@ -458,7 +488,11 @@ export class MatchService {
       action: "tournament.match_walkover",
       entityType: "Match",
       entityId: match.id,
-      newValues: { status: match.status, winnerTeamId: match.winnerTeamId },
+      newValues: {
+        status: match.status,
+        winnerTeamId: match.winnerTeamId,
+        score: winnerIsTeam1 ? `${points}-0` : `0-${points}`,
+      },
     });
 
     await this.tryAdvanceBracket(match, actorUserId);
