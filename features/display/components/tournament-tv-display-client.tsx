@@ -1061,6 +1061,14 @@ function CourtColumn({
               </div>
             ))}
           </div>
+          {/* Owner request (2026-12-06): the umpire's name at the bottom
+              of the court box, and nothing else of the phone page's
+              footer line. Only while the match is being played. */}
+          {current.status === "IN_PROGRESS" && current.umpireName ? (
+            <span className="font-jetbrains text-slate block w-full overflow-hidden text-[15px] leading-tight font-bold tracking-wider text-ellipsis whitespace-nowrap uppercase 2xl:text-[17px]">
+              Umpire: <span className="text-bone">{current.umpireName}</span>
+            </span>
+          ) : null}
         </>
       ) : (
         <span className="text-green flex flex-1 items-center justify-center text-[52px] leading-none font-extrabold uppercase 2xl:text-[64px]">

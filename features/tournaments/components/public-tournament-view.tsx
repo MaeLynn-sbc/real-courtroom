@@ -3,9 +3,12 @@ import Link from "next/link";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { PublicBracketView } from "@/features/tournaments/components/public-bracket-view";
+import { PublicCategoryTabs } from "@/features/tournaments/components/public-category-tabs";
+import { PublicMatchCard } from "@/features/tournaments/components/public-match-card";
 import { PublicLiveNow } from "@/features/tournaments/components/public-live-now";
 import { PublicLiveRefresh } from "@/features/tournaments/components/public-live-refresh";
 import { PublicStandingsTable } from "@/features/tournaments/components/public-standings-table";
+import { STAGE_LABELS } from "@/lib/match-stage";
 import { formatTeamPoolNumber } from "@/services/tournaments/bracket-generator";
 import { parseMatchSettings } from "@/services/tournaments/match-settings";
 import { matchService } from "@/services/tournaments/match.service";
@@ -35,6 +38,22 @@ function formatDateRange(startDate: Date, endDate: Date): string {
   const start = dateFormatter.format(startDate);
   const end = dateFormatter.format(endDate);
   return start === end ? start : `${start} – ${end}`;
+}
+
+const LATEST_RESULTS_SHOWN = 4;
+
+// "Beginner’s Battle — Men’s" → "Men’s": what fits on a button.
+function shortCategoryName(name: string): string {
+  return name.split(" — ").pop()?.trim() || name;
+}
+
+// "Men’s" → "mens": the address fragment of a category (#mens).
+function categorySlug(label: string): string {
+  return label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/-s$/, "s");
 }
 
 type PublicTournament = NonNullable<
@@ -99,6 +118,38 @@ export async function PublicTournamentView({
       .map((match) => ({ match, categoryName: category.name })),
   );
 
+  // Owner request (2026-12-06): "can we have the latest games below the
+  // live scores?" — the last few finished matches of the whole
+  // tournament, newest first.
+  const latestResults = categoryData
+    .flatMap(({ category, matches, teamPoolNumbers }) =>
+      matches
+        .filter(
+          (match) =>
+            (match.status === "COMPLETED" || match.status === "WALKOVER") &&
+            match.team2 !== null &&
+            match.completedAt !== null,
+        )
+        .map((match) => ({
+          match,
+          categoryName: shortCategoryName(category.name),
+          teamPoolNumbers,
+        })),
+    )
+    .sort((a, b) => (b.match.completedAt?.getTime() ?? 0) - (a.match.completedAt?.getTime() ?? 0))
+    .slice(0, LATEST_RESULTS_SHOWN);
+
+  // The category a visitor sees first: the one being played, else the
+  // first that still has matches to play, else the last one (everything
+  // is over).
+  const defaultCategoryId =
+    liveMatches[0]?.match.tournamentCategoryId ??
+    categoryData.find(({ matches }) => categoryPodium(matches) === null)?.category.id ??
+    categoryData[categoryData.length - 1]?.category.id ??
+    "";
+  const shortNames = categoryData.map(({ category }) => shortCategoryName(category.name));
+  const shortNamesAreDistinct = new Set(shortNames).size === shortNames.length;
+
   return (
     <div className="bg-navy-900 flex min-h-svh flex-1 flex-col">
       <SiteHeader />
@@ -149,6 +200,34 @@ export async function PublicTournamentView({
 
       <PublicLiveNow matches={liveMatches} />
 
+      {latestResults.length > 0 ? (
+        <section
+          className="border-line border-t px-6 py-[clamp(24px,4vw,40px)]"
+          aria-label="Latest results"
+        >
+          <div className="mx-auto max-w-5xl">
+            <h2 className="font-jetbrains text-green mb-4 text-xs font-bold tracking-[0.22em] uppercase">
+              Latest results
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {latestResults.map(({ match, categoryName, teamPoolNumbers }) => (
+                <div key={match.id} className="flex flex-col gap-1">
+                  <span className="font-jetbrains text-slate text-[10px] font-bold tracking-[0.14em] uppercase">
+                    {categoryName} ·{" "}
+                    {match.stage
+                      ? (STAGE_LABELS[match.stage] ?? match.stage)
+                      : match.poolLabel
+                        ? `Bracket ${match.poolLabel}`
+                        : "Elimination round"}
+                  </span>
+                  <PublicMatchCard match={match} teamPoolNumbers={teamPoolNumbers} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       {categoryData.length === 0 ? (
         <section className="px-6 py-16">
           <div className="mx-auto max-w-5xl">
@@ -159,147 +238,162 @@ export async function PublicTournamentView({
           </div>
         </section>
       ) : (
-        categoryData.map(
-          ({ category, matches, standings, teamNames, teamPoolNumbers, fullCategory }) => (
-            <section
-              key={category.id}
-              className="border-line border-t px-6 py-[clamp(32px,5vw,56px)]"
-            >
-              <div className="mx-auto max-w-5xl">
-                <h2 className="font-display text-bone text-2xl font-extrabold tracking-[-0.01em] uppercase">
-                  {category.name}
-                </h2>
-                <p className="font-jetbrains text-slate mt-1 text-[11px] tracking-[0.14em] uppercase">
-                  {FORMAT_LABELS[category.format] ?? category.format}
-                </p>
-                {(() => {
-                  // Owner request (2026-12-05): the winners, once the
-                  // medal matches are finished.
-                  const medals = categoryPodium(matches);
-                  if (!medals) {
-                    return null;
-                  }
-                  return (
-                    <div className="border-green bg-navy-800 mt-4 max-w-3xl rounded-xl border-2 px-5 py-4">
-                      <h3 className="font-jetbrains text-green text-[11px] font-bold tracking-[0.18em] uppercase">
-                        Winners
-                      </h3>
-                      <dl className="mt-2 flex flex-col gap-2">
-                        {PODIUM_PLACES.filter((place) => medals[place.key] !== null).map(
-                          (place, placeIndex) => {
-                            const teamId = medals[place.key];
-                            return (
-                              <div key={place.key} className="flex flex-col sm:flex-row sm:gap-4">
-                                <dt className="font-jetbrains text-slate w-40 shrink-0 text-[11px] font-bold tracking-[0.14em] uppercase sm:pt-1">
-                                  {place.label}
-                                </dt>
-                                <dd
-                                  className={
-                                    teamId
-                                      ? placeIndex === 0
-                                        ? "text-bone text-xl font-extrabold"
-                                        : "text-bone text-base font-semibold"
-                                      : "text-slate text-sm"
-                                  }
-                                >
-                                  {teamId ? (teamNames[teamId] ?? "Unknown team") : "To be decided"}
-                                </dd>
-                              </div>
-                            );
-                          },
-                        )}
-                      </dl>
-                    </div>
-                  );
-                })()}
-                {standings.format === "ROUND_ROBIN" ? (
-                  <details className="border-line bg-navy-800 mt-4 max-w-3xl rounded-xl border px-4 py-3">
-                    <summary className="font-jetbrains text-bone cursor-pointer text-[11px] font-bold tracking-[0.18em] uppercase">
-                      How it works · rules
-                    </summary>
-                    <ul className="text-slate mt-3 flex list-disc flex-col gap-1.5 pl-5 text-sm">
-                      {categoryRules({
-                        poolCount: new Set(
-                          standings.rows
-                            .map((row) => row.poolLabel)
-                            .filter((label) => label !== null),
-                        ).size,
-                        formats: parseMatchSettings(tournament.matchSettings).formats,
-                      }).map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
-                  </details>
-                ) : null}
-
-                <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1.4fr_1fr]">
-                  <div>
-                    <h3 className="font-jetbrains text-slate mb-3 text-[11px] font-bold tracking-[0.18em] uppercase">
-                      Bracket
-                    </h3>
-                    <PublicBracketView
-                      matches={matches}
-                      teamPoolNumbers={teamPoolNumbers}
-                      format={category.format}
-                      hasThirdPlaceMatch={fullCategory?.hasThirdPlaceMatch ?? false}
-                    />
-                  </div>
-                  <div>
-                    <h3 className="font-jetbrains text-slate mb-3 text-[11px] font-bold tracking-[0.18em] uppercase">
-                      Standings
-                    </h3>
-                    <PublicStandingsTable
-                      standings={standings}
-                      teamNames={teamNames}
-                      teamPoolNumbers={teamPoolNumbers}
-                    />
-                    {/* Owner report (2026-12-05): "the wildcard list doesnt
-                        appear." Only once every elimination match is
-                        finished, same as the TV and the phone page. */}
+        <PublicCategoryTabs
+          defaultId={defaultCategoryId}
+          tabs={categoryData.map(
+            ({ category, matches, standings, teamNames, teamPoolNumbers, fullCategory }) => ({
+              id: category.id,
+              label: shortNamesAreDistinct ? shortCategoryName(category.name) : category.name,
+              slug: categorySlug(
+                shortNamesAreDistinct ? shortCategoryName(category.name) : category.name,
+              ),
+              content: (
+                <section
+                  key={category.id}
+                  className="border-line border-t px-6 py-[clamp(32px,5vw,56px)]"
+                >
+                  <div className="mx-auto max-w-5xl">
+                    <h2 className="font-display text-bone text-2xl font-extrabold tracking-[-0.01em] uppercase">
+                      {category.name}
+                    </h2>
+                    <p className="font-jetbrains text-slate mt-1 text-[11px] tracking-[0.14em] uppercase">
+                      {FORMAT_LABELS[category.format] ?? category.format}
+                    </p>
                     {(() => {
-                      const race =
-                        standings.format === "ROUND_ROBIN" &&
-                        eliminationRoundIsFinished(standings.rows)
-                          ? calculateWildcardRace(standings.rows)
-                          : null;
-                      if (!race || race.rows.length === 0) return null;
+                      // Owner request (2026-12-05): the winners, once the
+                      // medal matches are finished.
+                      const medals = categoryPodium(matches);
+                      if (!medals) {
+                        return null;
+                      }
                       return (
-                        <div className="mt-6">
-                          <h3 className="font-jetbrains text-slate mb-3 text-[11px] font-bold tracking-[0.18em] uppercase">
-                            Wildcards
+                        <div className="border-green bg-navy-800 mt-4 max-w-3xl rounded-xl border-2 px-5 py-4">
+                          <h3 className="font-jetbrains text-green text-[11px] font-bold tracking-[0.18em] uppercase">
+                            Winners
                           </h3>
-                          <ul className="border-line bg-navy-800 flex flex-col rounded-xl border">
-                            {race.rows.map((row) => (
-                              <li
-                                key={row.teamId}
-                                className="border-line flex items-center gap-3 border-b px-4 py-2.5 text-sm last:border-b-0"
-                              >
-                                <span
-                                  className={`min-w-0 flex-1 truncate font-medium ${row.qualifies ? "text-bone" : "text-slate"}`}
-                                >
-                                  {teamNames[row.teamId] ?? "Unknown team"}
-                                </span>
-                                <span className="text-slate shrink-0 tabular-nums">
-                                  {row.poolLabel ? `Bracket ${row.poolLabel} · ` : ""}
-                                  {row.wins}–{row.losses} ·{" "}
-                                  {row.pointDifferentialPerMatch > 0 ? "+" : ""}
-                                  {row.pointDifferentialPerMatch.toFixed(1)}
-                                </span>
-                                <span className="font-jetbrains w-20 shrink-0 text-right text-[10px] font-bold tracking-widest uppercase">
-                                  {row.tiedAtCut ? "Tied" : row.qualifies ? "Wildcard" : ""}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
+                          <dl className="mt-2 flex flex-col gap-2">
+                            {PODIUM_PLACES.filter((place) => medals[place.key] !== null).map(
+                              (place, placeIndex) => {
+                                const teamId = medals[place.key];
+                                return (
+                                  <div
+                                    key={place.key}
+                                    className="flex flex-col sm:flex-row sm:gap-4"
+                                  >
+                                    <dt className="font-jetbrains text-slate w-40 shrink-0 text-[11px] font-bold tracking-[0.14em] uppercase sm:pt-1">
+                                      {place.label}
+                                    </dt>
+                                    <dd
+                                      className={
+                                        teamId
+                                          ? placeIndex === 0
+                                            ? "text-bone text-xl font-extrabold"
+                                            : "text-bone text-base font-semibold"
+                                          : "text-slate text-sm"
+                                      }
+                                    >
+                                      {teamId
+                                        ? (teamNames[teamId] ?? "Unknown team")
+                                        : "To be decided"}
+                                    </dd>
+                                  </div>
+                                );
+                              },
+                            )}
+                          </dl>
                         </div>
                       );
                     })()}
+                    {standings.format === "ROUND_ROBIN" ? (
+                      <details className="border-line bg-navy-800 mt-4 max-w-3xl rounded-xl border px-4 py-3">
+                        <summary className="font-jetbrains text-bone cursor-pointer text-[11px] font-bold tracking-[0.18em] uppercase">
+                          How it works · rules
+                        </summary>
+                        <ul className="text-slate mt-3 flex list-disc flex-col gap-1.5 pl-5 text-sm">
+                          {categoryRules({
+                            poolCount: new Set(
+                              standings.rows
+                                .map((row) => row.poolLabel)
+                                .filter((label) => label !== null),
+                            ).size,
+                            formats: parseMatchSettings(tournament.matchSettings).formats,
+                          }).map((line) => (
+                            <li key={line}>{line}</li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : null}
+
+                    <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1.4fr_1fr]">
+                      <div>
+                        <h3 className="font-jetbrains text-slate mb-3 text-[11px] font-bold tracking-[0.18em] uppercase">
+                          Bracket
+                        </h3>
+                        <PublicBracketView
+                          matches={matches}
+                          teamPoolNumbers={teamPoolNumbers}
+                          format={category.format}
+                          hasThirdPlaceMatch={fullCategory?.hasThirdPlaceMatch ?? false}
+                        />
+                      </div>
+                      <div>
+                        <h3 className="font-jetbrains text-slate mb-3 text-[11px] font-bold tracking-[0.18em] uppercase">
+                          Standings
+                        </h3>
+                        <PublicStandingsTable
+                          standings={standings}
+                          teamNames={teamNames}
+                          teamPoolNumbers={teamPoolNumbers}
+                        />
+                        {/* Owner report (2026-12-05): "the wildcard list doesnt
+                        appear." Only once every elimination match is
+                        finished, same as the TV and the phone page. */}
+                        {(() => {
+                          const race =
+                            standings.format === "ROUND_ROBIN" &&
+                            eliminationRoundIsFinished(standings.rows)
+                              ? calculateWildcardRace(standings.rows)
+                              : null;
+                          if (!race || race.rows.length === 0) return null;
+                          return (
+                            <div className="mt-6">
+                              <h3 className="font-jetbrains text-slate mb-3 text-[11px] font-bold tracking-[0.18em] uppercase">
+                                Wildcards
+                              </h3>
+                              <ul className="border-line bg-navy-800 flex flex-col rounded-xl border">
+                                {race.rows.map((row) => (
+                                  <li
+                                    key={row.teamId}
+                                    className="border-line flex items-center gap-3 border-b px-4 py-2.5 text-sm last:border-b-0"
+                                  >
+                                    <span
+                                      className={`min-w-0 flex-1 truncate font-medium ${row.qualifies ? "text-bone" : "text-slate"}`}
+                                    >
+                                      {teamNames[row.teamId] ?? "Unknown team"}
+                                    </span>
+                                    <span className="text-slate shrink-0 tabular-nums">
+                                      {row.poolLabel ? `Bracket ${row.poolLabel} · ` : ""}
+                                      {row.wins}–{row.losses} ·{" "}
+                                      {row.pointDifferentialPerMatch > 0 ? "+" : ""}
+                                      {row.pointDifferentialPerMatch.toFixed(1)}
+                                    </span>
+                                    <span className="font-jetbrains w-20 shrink-0 text-right text-[10px] font-bold tracking-widest uppercase">
+                                      {row.tiedAtCut ? "Tied" : row.qualifies ? "Wildcard" : ""}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-            </section>
-          ),
-        )
+                </section>
+              ),
+            }),
+          )}
+        />
       )}
 
       <SiteFooter />

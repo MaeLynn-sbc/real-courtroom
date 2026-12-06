@@ -25,10 +25,16 @@ export function PublicPlayoffSection({
   matches: MatchWithTeams[];
   teamPoolNumbers: Record<string, string | null>;
 }) {
-  const byStage = STAGE_ORDER.map((stage) => ({
-    stage,
-    matches: matches.filter((match) => match.stage === stage),
-  })).filter((group) => group.matches.length > 0);
+  // Owner request (2026-12-06): "the latest at the top is the QF, it
+  // should be the finals/battle for gold then bronze, sf and so on" —
+  // the round people are looking for first, not the order played.
+  const byStage = [...STAGE_ORDER]
+    .reverse()
+    .map((stage) => ({
+      stage,
+      matches: matches.filter((match) => match.stage === stage),
+    }))
+    .filter((group) => group.matches.length > 0);
 
   if (byStage.length === 0) {
     return null;

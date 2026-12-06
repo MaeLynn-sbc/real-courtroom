@@ -54,6 +54,10 @@ export interface TournamentDisplayMatch {
   // "Semifinal", "Battle for bronze", "Battle for gold". Optional: a
   // screen still holding the previous version of the feed has none.
   stageLabel?: string;
+  // Owner request (2026-12-06): "can the umpire name appear as well …
+  // umpire only at the bottom not other details." Whoever is scoring the
+  // match from the umpire app; null until someone has opened it there.
+  umpireName?: string | null;
   status: "SCHEDULED" | "IN_PROGRESS";
   // Null until a court has ever been assigned — the TV watches this
   // value (paired with the match id) to decide when to (re-)speak, not
@@ -412,6 +416,7 @@ export class TournamentDisplayService {
         match.poolLabel,
         match.round,
       ),
+      umpireName: match.umpireName?.trim() || null,
       status: match.status === "IN_PROGRESS" ? "IN_PROGRESS" : "SCHEDULED",
       announcementRequestedAt: match.announcementRequestedAt?.toISOString() ?? null,
       stagedSlot: match.stagedSlot,
