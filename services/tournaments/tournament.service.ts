@@ -595,12 +595,16 @@ export class TournamentService {
         async function resolveWalkInPlayer(name: string, notPlayerId?: string) {
           const match = await findMatchingPlayer(tx, { name });
           if (match && match.playerId !== notPlayerId) return { id: match.playerId };
-          const user = await tx.user.create({ data: { name: name.trim().replace(/\s+/g, " "), roleId: memberRole.id } });
+          const user = await tx.user.create({
+            data: { name: name.trim().replace(/\s+/g, " "), roleId: memberRole.id },
+          });
           return tx.player.create({ data: { userId: user.id } });
         }
 
         const player1 = await resolveWalkInPlayer(input.player1Name);
-        const player2 = input.player2Name ? await resolveWalkInPlayer(input.player2Name, player1.id) : null;
+        const player2 = input.player2Name
+          ? await resolveWalkInPlayer(input.player2Name, player1.id)
+          : null;
 
         const team = await tx.team.create({
           data: { player1Id: player1.id, player2Id: player2?.id },
@@ -741,18 +745,73 @@ export class TournamentService {
       );
     }
 
-    const userIds = [existing.team.player1.userId, existing.team.player2?.userId].filter(
-      (id): id is string => id != null,
-    );
-
+    // Owner report (2026-12-08): "i cant delete this one" — a test entry
+    // named after a player who already existed. This used to delete the
+    // team's players and their user records along with the
+    // registration. Since typed names resolve to existing players
+    // (2026-09-17, see registerTeam), that player is often a real person
+    // with other teams, and the database rightly refused — which undid
+    // the whole delete.
+    //
+    // The registration (and its team, when nothing else uses it) is what
+    // is being deleted. A player is only cleared away afterwards when it
+    // is plainly a leftover of this entry: on no other team, and a bare
+    // walk-in record with no login. Even then the attempt is allowed to
+    // fail — anything else that points at the player (open play, sales,
+    // bookings) makes the database keep it, and that is the right answer.
+    const teamId = existing.team.id;
     await prisma.$transaction(async (tx) => {
       await tx.tournamentRegistration.delete({ where: { id: registrationId } });
-      await tx.team.delete({ where: { id: existing.team.id } });
-      await tx.player.deleteMany({
-        where: { id: { in: [existing.team.player1Id, existing.team.player2Id].filter((id): id is string => id != null) } },
-      });
-      await tx.user.deleteMany({ where: { id: { in: userIds } } });
+      const [otherRegistrations, teamMatches] = await Promise.all([
+        tx.tournamentRegistration.count({ where: { teamId } }),
+        tx.match.count({
+          where: { OR: [{ team1Id: teamId }, { team2Id: teamId }, { winnerTeamId: teamId }] },
+        }),
+      ]);
+      if (otherRegistrations === 0 && teamMatches === 0) {
+        await tx.team.delete({ where: { id: teamId } });
+      }
     });
+
+    const playerIds = [existing.team.player1Id, existing.team.player2Id].filter(
+      (id): id is string => id != null,
+    );
+    for (const playerId of playerIds) {
+      try {
+        const player = await prisma.player.findUnique({
+          where: { id: playerId },
+          select: {
+            userId: true,
+            user: {
+              select: {
+                email: true,
+                username: true,
+                passwordHash: true,
+                employee: { select: { id: true } },
+              },
+            },
+          },
+        });
+        if (!player) {
+          continue;
+        }
+        const onAnotherTeam = await prisma.team.count({
+          where: { OR: [{ player1Id: playerId }, { player2Id: playerId }] },
+        });
+        const isBareWalkIn =
+          !player.user.email &&
+          !player.user.username &&
+          !player.user.passwordHash &&
+          !player.user.employee;
+        if (onAnotherTeam > 0 || !isBareWalkIn) {
+          continue;
+        }
+        await prisma.player.delete({ where: { id: playerId } });
+        await prisma.user.delete({ where: { id: player.userId } });
+      } catch {
+        // Still referenced somewhere — a real player. Kept.
+      }
+    }
 
     if (existing.status === "CONFIRMED") {
       await this.promoteFromWaitlist(existing.tournamentCategoryId);
@@ -850,7 +909,9 @@ export class TournamentService {
       where: { tournamentCategoryId: categoryId },
     });
     if (existingMatchCount > 0) {
-      throw new Error("Matchups have already been generated for this category — reset them first to redraw brackets.");
+      throw new Error(
+        "Matchups have already been generated for this category — reset them first to redraw brackets.",
+      );
     }
 
     const registrations = await prisma.tournamentRegistration.findMany({
@@ -889,7 +950,9 @@ export class TournamentService {
       action: "tournament.pools_created",
       entityType: "TournamentCategory",
       entityId: categoryId,
-      newValues: { pools: pools.map((pool) => ({ poolLabel: pool.poolLabel, teamCount: pool.teamIds.length })) },
+      newValues: {
+        pools: pools.map((pool) => ({ poolLabel: pool.poolLabel, teamCount: pool.teamIds.length })),
+      },
     });
 
     return pools;
@@ -913,7 +976,9 @@ export class TournamentService {
       where: { tournamentCategoryId: categoryId },
     });
     if (existingMatchCount > 0) {
-      throw new Error("Matchups have already been generated for this category — reset them first to change brackets.");
+      throw new Error(
+        "Matchups have already been generated for this category — reset them first to change brackets.",
+      );
     }
 
     const registration = await prisma.tournamentRegistration.findFirst({
@@ -1189,7 +1254,9 @@ export class TournamentService {
   // Score.match's own onDelete: Cascade). Registrations/teams are left
   // untouched — this only undoes the bracket step, not who's signed up.
   async resetBracket(categoryId: string, actorUserId: string): Promise<void> {
-    const { count } = await prisma.match.deleteMany({ where: { tournamentCategoryId: categoryId } });
+    const { count } = await prisma.match.deleteMany({
+      where: { tournamentCategoryId: categoryId },
+    });
     if (count === 0) {
       throw new Error("This category has no bracket to reset.");
     }

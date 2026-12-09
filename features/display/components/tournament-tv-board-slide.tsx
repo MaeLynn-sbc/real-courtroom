@@ -25,7 +25,7 @@ const timeFormatter = new Intl.DateTimeFormat("en-US", {
 function SlideHeading({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <div className="flex items-baseline gap-4 overflow-hidden">
-      <h2 className="font-display text-green shrink-0 text-[30px] leading-none font-extrabold uppercase">
+      <h2 className="font-display text-green shrink-0 text-[30px] leading-none font-extrabold uppercase 2xl:text-[38px]">
         {subtitle}
       </h2>
       <span className="text-slate overflow-hidden text-[20px] leading-none text-ellipsis whitespace-nowrap">
@@ -256,6 +256,116 @@ function MatchCell({
   );
 }
 
+// Owner request (2026-12-08): "in /ttv /tourtv can it be in 1 spacing
+// only, the schedules and the rankings." On the scrolling screen every
+// team of the rankings and every match of the schedule takes ONE line,
+// close together — a doubles pair on one line, both pairs of a match on
+// one line — instead of two or four. The tables go full width, one
+// under another, so a line that long has room. Still fixed px with an
+// ellipsis backstop (see the note at the top of this file).
+function CompactStandingsTable({
+  label,
+  rows,
+}: {
+  label: string | null;
+  rows: TournamentDisplayStandingRow[];
+}) {
+  return (
+    <div className="border-line bg-navy-800 min-w-0 rounded-xl border px-4 py-2">
+      <table className="w-full table-fixed">
+        <thead>
+          <tr className="font-jetbrains text-slate text-[13px] tracking-widest uppercase">
+            <th className="w-[40px] text-left font-bold">#</th>
+            <th className="text-bone text-left text-[17px] font-extrabold 2xl:text-[21px]">
+              {label ? `Bracket ${label}` : "Team"}
+            </th>
+            <th className="w-[56px] text-right font-bold">W</th>
+            <th className="w-[56px] text-right font-bold">L</th>
+            <th className="w-[110px] text-right font-bold">Pts +/-</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr
+              key={index}
+              className="border-line/60 border-t text-[26px] leading-[1.3] 2xl:text-[34px]"
+            >
+              <td className="text-slate font-bold">{index + 1}</td>
+              <td className="font-bold">
+                <span className="block w-full overflow-hidden text-ellipsis whitespace-nowrap">
+                  {row.number ? <span className="text-green mr-2">{row.number}</span> : null}
+                  {row.team}
+                </span>
+              </td>
+              <td className="font-jetbrains text-right font-extrabold tabular-nums">{row.wins}</td>
+              <td className="font-jetbrains text-slate text-right tabular-nums">{row.losses}</td>
+              <td className="font-jetbrains text-slate text-right tabular-nums">
+                {row.pointDifferential > 0 ? `+${row.pointDifferential}` : row.pointDifferential}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// One match on one line: time, court, "pair v pair".
+function CompactMatchRow({ match }: { match: TournamentDisplayBoardMatch }) {
+  const isLive = match.status === "IN_PROGRESS";
+  const when = isLive
+    ? "Live"
+    : match.scheduledAt
+      ? timeFormatter.format(new Date(match.scheduledAt))
+      : "—";
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 items-baseline gap-4 border-t px-4 text-[23px] leading-[1.35] first:border-t-0 2xl:text-[30px]",
+        isLive ? "border-coral" : "border-line/60",
+      )}
+    >
+      <span
+        className={cn(
+          "font-jetbrains w-[100px] shrink-0 text-[20px] font-extrabold whitespace-nowrap 2xl:w-[130px] 2xl:text-[26px]",
+          isLive ? "text-coral" : "text-green",
+        )}
+      >
+        {when}
+      </span>
+      <span className="text-slate w-[84px] shrink-0 overflow-hidden text-[17px] text-ellipsis whitespace-nowrap 2xl:w-[110px] 2xl:text-[22px]">
+        {match.courtName ?? ""}
+      </span>
+      <span className="text-bone block min-w-0 flex-1 overflow-hidden font-bold text-ellipsis whitespace-nowrap">
+        {match.team1}
+        <span className="text-slate mx-3 text-[0.8em] font-normal">v</span>
+        {match.team2}
+      </span>
+    </div>
+  );
+}
+
+function CompactMatchList({
+  label,
+  matches,
+}: {
+  label?: string;
+  matches: TournamentDisplayBoardMatch[];
+}) {
+  return (
+    <div className="border-line bg-navy-800 min-w-0 rounded-xl border py-1">
+      {label ? (
+        <h3 className="font-jetbrains border-line/60 border-b px-4 pb-1 text-[17px] font-extrabold tracking-widest uppercase 2xl:text-[21px]">
+          {label}
+        </h3>
+      ) : null}
+      {matches.map((match) => (
+        <CompactMatchRow key={match.id} match={match} />
+      ))}
+    </div>
+  );
+}
+
 // One finished match: the winner in green with its score, the loser in
 // grey underneath. `size` "lg" is the full-screen flash shown the moment
 // a match ends; "md" is a row of the Latest results screen.
@@ -333,7 +443,14 @@ export function ResultRow({
   );
 }
 
-export function TournamentTvBoardSlide({ slide }: { slide: Exclude<TvSlide, { kind: "courts" }> }) {
+export function TournamentTvBoardSlide({
+  slide,
+  compact = false,
+}: {
+  slide: Exclude<TvSlide, { kind: "courts" }>;
+  // The scrolling screen: rankings and schedules one line per entry.
+  compact?: boolean;
+}) {
   if (slide.kind === "results") {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
@@ -536,6 +653,37 @@ export function TournamentTvBoardSlide({ slide }: { slide: Exclude<TvSlide, { ki
           Top 2 of each bracket advance, plus the {slide.wildcards.spots} best third-placed teams:
           win %, then point difference per match. Final once all bracket matches are played.
         </p>
+      </div>
+    );
+  }
+
+  if (slide.kind === "standings" && compact) {
+    return (
+      <div className="flex flex-col gap-2">
+        <SlideHeading title={slide.title} subtitle="Rankings" />
+        {slide.pools.map((pool) => (
+          <CompactStandingsTable key={pool.label ?? "all"} label={pool.label} rows={pool.rows} />
+        ))}
+      </div>
+    );
+  }
+
+  if (slide.kind === "matches" && compact) {
+    return (
+      <div className="flex flex-col gap-2">
+        <SlideHeading title={`${slide.title} · ${slide.subtitle}`} subtitle="Game schedule" />
+        <CompactMatchList matches={slide.matches} />
+      </div>
+    );
+  }
+
+  if (slide.kind === "bracket" && compact) {
+    return (
+      <div className="flex flex-col gap-2">
+        <SlideHeading title={slide.title} subtitle="Game schedule" />
+        {slide.columns.map((column) => (
+          <CompactMatchList key={column.label} label={column.label} matches={column.matches} />
+        ))}
       </div>
     );
   }

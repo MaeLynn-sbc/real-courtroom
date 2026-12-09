@@ -646,12 +646,12 @@ export function TournamentTvDisplayClient({
                   key={copy}
                   ref={copy === 1 ? scrollCopyRef : scrollFirstRef}
                   aria-hidden={copy === 1}
-                  className="flex flex-col gap-10 pb-10"
+                  className="flex flex-col gap-6 pb-6"
                 >
                   {slides.map((entry, index) =>
                     entry.kind === "courts" ? null : (
                       <div key={index} className="flex shrink-0 flex-col">
-                        <TournamentTvBoardSlide slide={entry} />
+                        <TournamentTvBoardSlide slide={entry} compact />
                       </div>
                     ),
                   )}
