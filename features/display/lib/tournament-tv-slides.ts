@@ -31,6 +31,10 @@ export interface TvMatchColumn {
   matches: TournamentDisplayBoardMatch[];
 }
 
+// A match of a schedule listed by time carries its bracket's name, since
+// the list is no longer split by bracket.
+export type TvScheduleMatch = TournamentDisplayBoardMatch & { groupLabel?: string };
+
 export type TvSlide =
   | { kind: "courts" }
   // Owner request (2026-12-02): "a screen for the latest games and the
@@ -50,7 +54,7 @@ export type TvSlide =
   // standings stand, and the road from there to the final.
   | { kind: "playoff"; title: string; playoff: TournamentDisplayPlayoff }
   // One long list (a pool's matches), laid out in two columns.
-  | { kind: "matches"; title: string; subtitle: string; matches: TournamentDisplayBoardMatch[] }
+  | { kind: "matches"; title: string; subtitle: string; matches: TvScheduleMatch[] }
   // Short lists side by side — the knockout rounds, left to right.
   | { kind: "bracket"; title: string; columns: TvMatchColumn[] };
 
@@ -70,7 +74,7 @@ function pageLabel(label: string, page: number, pages: number): string {
   return pages > 1 ? `${label} (${page + 1}/${pages})` : label;
 }
 
-function boardSlides(board: TournamentDisplayCategoryBoard): TvSlide[] {
+function boardSlides(board: TournamentDisplayCategoryBoard, scheduleByTime: boolean): TvSlide[] {
   const slides: TvSlide[] = [];
 
   // Owner request (2026-12-05): "once all matches are done can we stop
@@ -115,7 +119,35 @@ function boardSlides(board: TournamentDisplayCategoryBoard): TvSlide[] {
     .map((group) => ({ ...group, matches: group.matches.filter(isStillToPlay) }))
     .filter((group) => group.matches.length > 0);
 
+  // Owner request (2026-12-11): "in the game schedule can it be by time
+  // not by brackets" — on the scrolling screen every bracket's games
+  // still to play go in ONE list, earliest first (games without a time
+  // last), each line naming its bracket. The playoff rounds follow as
+  // before.
+  const timed = scheduleByTime ? upcomingGroups.filter((group) => !group.playoff) : [];
+  if (timed.length > 0) {
+    const startsAt = (match: TournamentDisplayBoardMatch) =>
+      match.scheduledAt ? new Date(match.scheduledAt).getTime() : Number.POSITIVE_INFINITY;
+    slides.push({
+      kind: "matches",
+      title: board.name,
+      subtitle: "By time",
+      matches: timed
+        .flatMap((group) =>
+          group.matches.map((match) => ({
+            ...match,
+            groupLabel: timed.length > 1 ? group.label : undefined,
+          })),
+        )
+        // Array.sort is stable: games at the same time keep bracket order.
+        .sort((a, b) => startsAt(a) - startsAt(b)),
+    });
+  }
+
   for (const group of upcomingGroups) {
+    if (timed.includes(group)) {
+      continue;
+    }
     if (group.matches.length > MATCHES_PER_COLUMN) {
       // Too long for a column (a pool's round robin, a big first round):
       // gets screens of its own.
@@ -150,17 +182,19 @@ function boardSlides(board: TournamentDisplayCategoryBoard): TvSlide[] {
 export function buildTvSlides(
   boards: TournamentDisplayCategoryBoard[],
   recentResults: TournamentDisplayResult[] = [],
+  { scheduleByTime = false }: { scheduleByTime?: boolean } = {},
 ): TvSlide[] {
   // Categories switched off for the TV on the tournament page are left
   // out here — and only here: the phone page builds from the same
   // boards and shows them all.
   const shown = boards.filter((board) => !board.hiddenOnTv);
-  const all: TvSlide[] = shown.flatMap(boardSlides);
+  const all: TvSlide[] = shown.flatMap((board) => boardSlides(board, scheduleByTime));
   // When every category on the TV is finished, the winners stand alone:
   // no Latest results either.
   const everythingFinished = shown.length > 0 && shown.every((board) => !!board.podium);
-  if (recentResults.length > 0 && !everythingFinished) {
-    all.unshift({ kind: "results", results: recentResults });
+  const shownResults = recentResults.filter((result) => !result.hiddenOnTv);
+  if (shownResults.length > 0 && !everythingFinished) {
+    all.unshift({ kind: "results", results: shownResults });
   }
   const slides: TvSlide[] = [{ kind: "courts" }];
   all.forEach((slide, index) => {

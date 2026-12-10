@@ -72,6 +72,46 @@ describe("buildTvSlides", () => {
     expect(slides[1]).toEqual({ kind: "results", results });
   });
 
+  it("leaves results of categories switched off the TV out of the latest results", () => {
+    const [shown, hidden] = matches(2, "done").map((match) => ({ ...match, label: "Mixed" }));
+    const slides = buildTvSlides([board], [{ ...hidden, hiddenOnTv: true }, shown]);
+    expect(slides[1]).toEqual({ kind: "results", results: [shown] });
+    expect(buildTvSlides([], [{ ...hidden, hiddenOnTv: true }]).map((slide) => slide.kind)).toEqual(
+      ["courts"],
+    );
+  });
+
+  it("lists every bracket's games in one schedule by time on the scrolling screen", () => {
+    const at = (id: string, time: string | null) => ({
+      ...matches(1, id)[0],
+      scheduledAt: time ? `2026-12-11T${time}:00.000Z` : null,
+    });
+    const slides = buildTvSlides(
+      [
+        {
+          ...board,
+          groups: [
+            { label: "Bracket A", playoff: false, matches: [at("a1", "01:00"), at("a2", "01:40")] },
+            { label: "Bracket B", playoff: false, matches: [at("b1", "01:20"), at("b2", null)] },
+            { label: "Final", playoff: true, matches: matches(1, "f") },
+          ],
+        },
+      ],
+      [],
+      { scheduleByTime: true },
+    );
+    const schedule = slides.filter((slide) => slide.kind === "matches");
+    expect(schedule).toHaveLength(1);
+    expect(schedule[0].matches.map((match) => [match.id, match.groupLabel])).toEqual([
+      ["a1-0", "Bracket A"],
+      ["b1-0", "Bracket B"],
+      ["a2-0", "Bracket A"],
+      ["b2-0", "Bracket B"],
+    ]);
+    // The playoff rounds still follow, in their own list.
+    expect(slides.at(-1)?.kind).toBe("bracket");
+  });
+
   it("rotates courts and results even before any board exists", () => {
     const results = matches(1, "done").map((match) => ({ ...match, label: "Mixed Doubles" }));
     expect(buildTvSlides([], results).map((slide) => slide.kind)).toEqual(["courts", "results"]);

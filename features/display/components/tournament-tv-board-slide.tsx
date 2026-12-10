@@ -1,4 +1,4 @@
-import type { TvSlide } from "@/features/display/lib/tournament-tv-slides";
+import type { TvScheduleMatch, TvSlide } from "@/features/display/lib/tournament-tv-slides";
 import { cn } from "@/lib/utils";
 import type {
   TournamentDisplayBoardMatch,
@@ -311,7 +311,7 @@ function CompactStandingsTable({
 }
 
 // One match on one line: time, court, "pair v pair".
-function CompactMatchRow({ match }: { match: TournamentDisplayBoardMatch }) {
+function CompactMatchRow({ match }: { match: TvScheduleMatch }) {
   const isLive = match.status === "IN_PROGRESS";
   const when = isLive
     ? "Live"
@@ -333,6 +333,11 @@ function CompactMatchRow({ match }: { match: TournamentDisplayBoardMatch }) {
       >
         {when}
       </span>
+      {match.groupLabel ? (
+        <span className="text-slate w-[104px] shrink-0 overflow-hidden text-[17px] font-bold text-ellipsis whitespace-nowrap 2xl:w-[136px] 2xl:text-[22px]">
+          {match.groupLabel}
+        </span>
+      ) : null}
       <span className="text-slate w-[84px] shrink-0 overflow-hidden text-[17px] text-ellipsis whitespace-nowrap 2xl:w-[110px] 2xl:text-[22px]">
         {match.courtName ?? ""}
       </span>
@@ -345,13 +350,7 @@ function CompactMatchRow({ match }: { match: TournamentDisplayBoardMatch }) {
   );
 }
 
-function CompactMatchList({
-  label,
-  matches,
-}: {
-  label?: string;
-  matches: TournamentDisplayBoardMatch[];
-}) {
+function CompactMatchList({ label, matches }: { label?: string; matches: TvScheduleMatch[] }) {
   return (
     <div className="border-line bg-navy-800 min-w-0 rounded-xl border py-1">
       {label ? (

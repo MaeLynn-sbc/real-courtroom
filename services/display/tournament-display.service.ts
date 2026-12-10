@@ -113,6 +113,13 @@ export interface TournamentDisplayBoardMatch {
 export interface TournamentDisplayResult extends TournamentDisplayBoardMatch {
   // "Beginner's Battle — Men's · Semifinal"
   label: string;
+  // Its category is switched off for the TV: left out of the TV's
+  // Latest results list, still on the phone page.
+  hiddenOnTv?: boolean;
+  // Older than the overall last few — sent only so the TV's list stays
+  // full when hidden categories hold the newest results. The phone page
+  // leaves these out, and the TV never flashes them.
+  beyondLatest?: boolean;
 }
 
 // Owner (2026-12-05): "only the last 3 or 4 matches" — four.
@@ -533,24 +540,40 @@ export class TournamentDisplayService {
   private async getRecentResults(tournamentId: string): Promise<TournamentDisplayResult[]> {
     const player = { include: { user: { select: { name: true, email: true } } } } as const;
     const team = { include: { player1: player, player2: player } } as const;
-    const matches = await prisma.match.findMany({
-      where: {
-        tournamentCategory: { tournamentId, deletedAt: null },
-        team2Id: { not: null },
-        winnerTeamId: { not: null },
-        status: { in: ["COMPLETED", "WALKOVER"] },
-      },
-      include: {
-        team1: team,
-        team2: team,
-        scores: { orderBy: { setNumber: "asc" } },
-        tournamentCategory: { select: { name: true } },
-      },
-      // completedAt is the moment the result was confirmed; updatedAt
-      // covers a walkover recorded without one.
-      orderBy: [{ completedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
-      take: TV_RECENT_RESULTS,
+    const tournament = await prisma.tournament.findUnique({
+      where: { id: tournamentId },
+      select: { matchSettings: true },
     });
+    const hiddenCategoryIds = parseMatchSettings(tournament?.matchSettings).tvHiddenCategoryIds;
+    const latest = (onlyShownOnTv: boolean) =>
+      prisma.match.findMany({
+        where: {
+          tournamentCategory: { tournamentId, deletedAt: null },
+          ...(onlyShownOnTv ? { tournamentCategoryId: { notIn: hiddenCategoryIds } } : {}),
+          team2Id: { not: null },
+          winnerTeamId: { not: null },
+          status: { in: ["COMPLETED", "WALKOVER"] },
+        },
+        include: {
+          team1: team,
+          team2: team,
+          scores: { orderBy: { setNumber: "asc" } },
+          tournamentCategory: { select: { name: true } },
+        },
+        // completedAt is the moment the result was confirmed; updatedAt
+        // covers a walkover recorded without one.
+        orderBy: [{ completedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
+        take: TV_RECENT_RESULTS,
+      });
+
+    // Owner request (2026-12-11): "in /ttv /tourtv the latest results
+    // for beg is still there. can we remove it" — the TV lists only the
+    // categories switched on for it, so its last few are fetched apart
+    // from the overall last few (the phone page and the result flash).
+    const overall = await latest(false);
+    const shownOnTv = hiddenCategoryIds.length > 0 ? await latest(true) : [];
+    const overallIds = new Set(overall.map((match) => match.id));
+    const matches = [...overall, ...shownOnTv.filter((match) => !overallIds.has(match.id))];
 
     return matches.map((match) => {
       const round = match.stage
@@ -568,6 +591,8 @@ export class TournamentDisplayService {
         status: match.status as TournamentDisplayBoardMatch["status"],
         scheduledAt: match.scheduledAt?.toISOString() ?? null,
         courtName: null,
+        hiddenOnTv: hiddenCategoryIds.includes(match.tournamentCategoryId ?? ""),
+        beyondLatest: !overallIds.has(match.id),
       };
     });
   }

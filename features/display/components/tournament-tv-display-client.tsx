@@ -144,8 +144,11 @@ export function TournamentTvDisplayClient({
   const [slideIndex, setSlideIndex] = useState(0);
   const [slideTurn, setSlideTurn] = useState(0);
   const slides = useMemo(
-    () => buildTvSlides(data.boards ?? [], data.recentResults ?? []),
-    [data.boards, data.recentResults],
+    () =>
+      buildTvSlides(data.boards ?? [], data.recentResults ?? [], {
+        scheduleByTime: layout === "scroll",
+      }),
+    [data.boards, data.recentResults, layout],
   );
 
   // Owner request (2026-12-02): "once the game is finished, it flashes
@@ -435,7 +438,7 @@ export function TournamentTvDisplayClient({
         // Oldest first, so two matches ending together flash in the
         // order they finished.
         const fresh = (json.recentResults ?? [])
-          .filter((result) => !seenResultIdsRef.current.has(result.id))
+          .filter((result) => !result.beyondLatest && !seenResultIdsRef.current.has(result.id))
           .reverse();
         if (fresh.length > 0) {
           fresh.forEach((result) => seenResultIdsRef.current.add(result.id));

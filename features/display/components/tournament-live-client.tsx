@@ -554,7 +554,7 @@ export function TournamentLiveClient({
   }, [refreshIntervalSeconds]);
 
   const upcoming = pickNextUp(data.staged, data.unscheduled, NEXT_UP_COUNT);
-  const results = data.recentResults ?? [];
+  const results = (data.recentResults ?? []).filter((result) => !result.beyondLatest);
   const boards = data.boards ?? [];
   const nextLabels = ["Next up", "After that", "Then"];
 
