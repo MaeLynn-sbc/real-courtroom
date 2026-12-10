@@ -8,6 +8,7 @@ import { CategoryForm } from "@/features/tournaments/components/category-form";
 import { CategoryList } from "@/features/tournaments/components/category-list";
 import { CategoryTvToggle } from "@/features/tournaments/components/category-tv-toggle";
 import { TournamentMatchSettingsForm } from "@/features/tournaments/components/tournament-match-settings-form";
+import { TournamentOverview } from "@/features/tournaments/components/tournament-overview";
 import { TournamentMatchTimes } from "@/features/tournaments/components/tournament-match-times";
 import { matchRoundLabel } from "@/features/umpire/lib/match-label";
 import { TournamentLogoUpload } from "@/features/tournaments/components/tournament-logo-upload";
@@ -178,6 +179,11 @@ export default async function TournamentDetailPage({ params }: TournamentDetailP
           </p>
         )}
       </section>
+
+      <TournamentOverview
+        categories={tournament.categories.filter((category) => category._count.matches > 0)}
+        playoffRowsByCategory={playoffRowsByCategory}
+      />
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-medium">Status</h2>

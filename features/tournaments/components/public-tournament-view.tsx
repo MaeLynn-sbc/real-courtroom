@@ -3,12 +3,11 @@ import Link from "next/link";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { PublicBracketView } from "@/features/tournaments/components/public-bracket-view";
+import { PublicLatestResults } from "@/features/tournaments/components/public-latest-results";
 import { PublicCategoryTabs } from "@/features/tournaments/components/public-category-tabs";
-import { PublicMatchCard } from "@/features/tournaments/components/public-match-card";
 import { PublicLiveNow } from "@/features/tournaments/components/public-live-now";
 import { PublicLiveRefresh } from "@/features/tournaments/components/public-live-refresh";
 import { PublicStandingsTable } from "@/features/tournaments/components/public-standings-table";
-import { STAGE_LABELS } from "@/lib/match-stage";
 import { formatTeamPoolNumber } from "@/services/tournaments/bracket-generator";
 import { parseMatchSettings } from "@/services/tournaments/match-settings";
 import { matchService } from "@/services/tournaments/match.service";
@@ -39,8 +38,6 @@ function formatDateRange(startDate: Date, endDate: Date): string {
   const end = dateFormatter.format(endDate);
   return start === end ? start : `${start} – ${end}`;
 }
-
-const LATEST_RESULTS_SHOWN = 4;
 
 // "Beginner’s Battle — Men’s" → "Men’s": what fits on a button.
 function shortCategoryName(name: string): string {
@@ -118,27 +115,6 @@ export async function PublicTournamentView({
       .map((match) => ({ match, categoryName: category.name })),
   );
 
-  // Owner request (2026-12-06): "can we have the latest games below the
-  // live scores?" — the last few finished matches of the whole
-  // tournament, newest first.
-  const latestResults = categoryData
-    .flatMap(({ category, matches, teamPoolNumbers }) =>
-      matches
-        .filter(
-          (match) =>
-            (match.status === "COMPLETED" || match.status === "WALKOVER") &&
-            match.team2 !== null &&
-            match.completedAt !== null,
-        )
-        .map((match) => ({
-          match,
-          categoryName: shortCategoryName(category.name),
-          teamPoolNumbers,
-        })),
-    )
-    .sort((a, b) => (b.match.completedAt?.getTime() ?? 0) - (a.match.completedAt?.getTime() ?? 0))
-    .slice(0, LATEST_RESULTS_SHOWN);
-
   // The category a visitor sees first: the one being played, else the
   // first that still has matches to play, else the last one (everything
   // is over).
@@ -149,6 +125,13 @@ export async function PublicTournamentView({
     "";
   const shortNames = categoryData.map(({ category }) => shortCategoryName(category.name));
   const shortNamesAreDistinct = new Set(shortNames).size === shortNames.length;
+  // "Novice Knockout — Men’s" → event "Novice Knockout". Events get their
+  // own row of buttons when every category names one and there are
+  // several; then the short name is enough on the category button.
+  const eventOf = (name: string) =>
+    name.includes(" — ") ? name.split(" — ").slice(0, -1).join(" — ").trim() : "";
+  const events = new Set(categoryData.map(({ category }) => eventOf(category.name)));
+  const hasEvents = events.size > 1 && !events.has("");
 
   return (
     <div className="bg-navy-900 flex min-h-svh flex-1 flex-col">
@@ -200,34 +183,6 @@ export async function PublicTournamentView({
 
       <PublicLiveNow matches={liveMatches} />
 
-      {latestResults.length > 0 ? (
-        <section
-          className="border-line border-t px-6 py-[clamp(24px,4vw,40px)]"
-          aria-label="Latest results"
-        >
-          <div className="mx-auto max-w-5xl">
-            <h2 className="font-jetbrains text-green mb-4 text-xs font-bold tracking-[0.22em] uppercase">
-              Latest results
-            </h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {latestResults.map(({ match, categoryName, teamPoolNumbers }) => (
-                <div key={match.id} className="flex flex-col gap-1">
-                  <span className="font-jetbrains text-slate text-[10px] font-bold tracking-[0.14em] uppercase">
-                    {categoryName} ·{" "}
-                    {match.stage
-                      ? (STAGE_LABELS[match.stage] ?? match.stage)
-                      : match.poolLabel
-                        ? `Bracket ${match.poolLabel}`
-                        : "Elimination round"}
-                  </span>
-                  <PublicMatchCard match={match} teamPoolNumbers={teamPoolNumbers} />
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      ) : null}
-
       {categoryData.length === 0 ? (
         <section className="px-6 py-16">
           <div className="mx-auto max-w-5xl">
@@ -243,10 +198,14 @@ export async function PublicTournamentView({
           tabs={categoryData.map(
             ({ category, matches, standings, teamNames, teamPoolNumbers, fullCategory }) => ({
               id: category.id,
-              label: shortNamesAreDistinct ? shortCategoryName(category.name) : category.name,
+              label:
+                shortNamesAreDistinct || hasEvents
+                  ? shortCategoryName(category.name)
+                  : category.name,
               slug: categorySlug(
                 shortNamesAreDistinct ? shortCategoryName(category.name) : category.name,
               ),
+              group: hasEvents ? eventOf(category.name) : undefined,
               content: (
                 <section
                   key={category.id}
@@ -323,6 +282,8 @@ export async function PublicTournamentView({
                         </ul>
                       </details>
                     ) : null}
+
+                    <PublicLatestResults matches={matches} teamPoolNumbers={teamPoolNumbers} />
 
                     <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1.4fr_1fr]">
                       <div>

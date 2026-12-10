@@ -2,44 +2,72 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 
-// Owner report (2026-12-06): "when u click on mixed category still go
-// back to mens." The public page used to be every category stacked one
-// under another, and it refreshes itself every few seconds — so a
-// visitor who had scrolled down to Mixed kept finding Men's in front of
-// them again whenever something above moved (a match going live, a
-// result coming in).
-//
-// One category at a time now, chosen with the buttons, and the choice
-// is kept in this component — the page's own refresh swaps in new
-// scores underneath without touching it. It also goes in the address
-// (#mixed), so a link to one category can be shared and survives a
-// reload.
 export interface PublicCategoryTab {
   id: string;
   /** Short name on the button: "Men's", "Mixed". */
   label: string;
-  /** The address fragment: "mens", "mixed". */
+  /** The address fragment: "mens", "novice-knockout-mixed". */
   slug: string;
+  /**
+   * The event the category belongs to ("Novice Knockout"). When the tabs
+   * have more than one, the events get their own row of buttons and only
+   * the picked event's categories are listed under it.
+   */
+  group?: string;
   content: ReactNode;
 }
 
+const TONES = {
+  // The public website (navy page).
+  site: {
+    nav: "border-line border-t px-6 pt-6",
+    row: "mx-auto flex w-full max-w-5xl flex-wrap gap-2",
+    button:
+      "font-display min-h-11 shrink-0 rounded-lg border px-4 text-lg leading-none font-extrabold uppercase",
+    on: "bg-green text-navy-900 border-green",
+    off: "border-line bg-navy-800 text-bone",
+  },
+  // The staff dashboard.
+  dashboard: {
+    nav: "",
+    row: "flex flex-wrap gap-2",
+    button: "min-h-10 shrink-0 rounded-lg border px-4 text-sm font-semibold",
+    on: "bg-primary text-primary-foreground border-primary",
+    off: "border-border bg-background text-foreground",
+  },
+} as const;
+
+// Owner request (2026-12-06): "when u click on mixed category still go
+// back to mens" — one category on screen at a time, picked with buttons,
+// and the pick survives the page's own live refresh (it is kept here, in
+// the browser, and in the address after #).
+// Owner request (2026-12-11), with nine categories in three events: "in
+// novice tab … if beginners are done u dont have to show it" — events
+// first, then that event's categories.
 export function PublicCategoryTabs({
   tabs,
   defaultId,
+  tone = "site",
+  syncAddress = true,
 }: {
   tabs: PublicCategoryTab[];
   /** The category shown until the visitor picks one. */
   defaultId: string;
+  tone?: keyof typeof TONES;
+  /** Keep the pick in the address after #. Off where a page has its own anchors. */
+  syncAddress?: boolean;
 }) {
   const [pickedId, setPickedId] = useState<string | null>(null);
 
-  // A link straight to one category (#mixed).
   useEffect(() => {
+    if (!syncAddress) {
+      return;
+    }
     const fromAddress = tabs.find((tab) => tab.slug === window.location.hash.slice(1));
     if (fromAddress) {
       setPickedId(fromAddress.id);
     }
-    // Read once, when the page opens.
+    // Only on first load: afterwards the buttons are in charge.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -51,33 +79,59 @@ export function PublicCategoryTabs({
 
   function pick(tab: PublicCategoryTab) {
     setPickedId(tab.id);
-    window.history.replaceState(null, "", `#${tab.slug}`);
+    if (syncAddress) {
+      window.history.replaceState(null, "", `#${tab.slug}`);
+    }
   }
+
+  const groups = Array.from(new Set(tabs.map((tab) => tab.group ?? "")));
+  const grouped = groups.length > 1 && !groups.includes("");
+  const shown = grouped ? tabs.filter((tab) => tab.group === active.group) : tabs;
+  const style = TONES[tone];
+  const buttonClass = (isActive: boolean) => `${style.button} ${isActive ? style.on : style.off}`;
 
   return (
     <>
       {tabs.length > 1 ? (
-        <nav aria-label="Categories" className="border-line border-t px-6 pt-6">
-          <div className="mx-auto flex max-w-5xl gap-2 overflow-x-auto">
-            {tabs.map((tab) => {
-              const isActive = tab.id === active.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => pick(tab)}
-                  className={`font-display min-h-11 shrink-0 rounded-lg border px-4 text-lg leading-none font-extrabold uppercase ${
-                    isActive
-                      ? "bg-green text-navy-900 border-green"
-                      : "border-line bg-navy-800 text-bone"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+        <nav aria-label="Categories" className={`flex flex-col gap-2 ${style.nav}`}>
+          {grouped ? (
+            <div className={style.row}>
+              {groups.map((group) => {
+                const isActive = group === active.group;
+                // Picking an event opens its first category.
+                const first = tabs.find((tab) => tab.group === group);
+                return (
+                  <button
+                    key={group}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => (first && !isActive ? pick(first) : undefined)}
+                    className={buttonClass(isActive)}
+                  >
+                    {group}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+          {shown.length > 1 ? (
+            <div className={style.row}>
+              {shown.map((tab) => {
+                const isActive = tab.id === active.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => pick(tab)}
+                    className={buttonClass(isActive)}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
         </nav>
       ) : null}
       {active.content}
