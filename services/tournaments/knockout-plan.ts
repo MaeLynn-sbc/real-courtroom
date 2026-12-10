@@ -100,26 +100,20 @@ export function planKnockoutMatches(input: {
     if (!quarters) {
       return [];
     }
-    const [a, b, c, d] = quarters.map((match) => match.winnerTeamId as string);
-    return [
-      {
-        stage: "SEMIFINAL",
-        bracketPosition: 0,
-        team1Id: a,
-        team2Id: d,
-        timeFrom: { kind: "later", index: 0 },
-      },
-      {
-        stage: "SEMIFINAL",
-        bracketPosition: 1,
-        team1Id: b,
-        team2Id: c,
-        timeFrom: { kind: "later", index: 1 },
-      },
+    const winners = quarters.map((match) => match.winnerTeamId as string);
+    const feeds = picture.semifinalFeeds ?? [
+      [0, 3],
+      [1, 2],
     ];
+    return feeds.map(([one, two], index) => ({
+      stage: "SEMIFINAL" as const,
+      bracketPosition: index,
+      team1Id: winners[one],
+      team2Id: winners[two],
+      timeFrom: { kind: "later" as const, index },
+    }));
   }
 
-  // 3. Battle for bronze and battle for gold, from two decided semifinals.
   if (!has("BRONZE") && !has("FINAL")) {
     const semis = decidedByPosition(matches, "SEMIFINAL", 2);
     if (!semis) {

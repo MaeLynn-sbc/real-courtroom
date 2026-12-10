@@ -91,6 +91,25 @@ describe("planKnockoutMatches", () => {
     ).toEqual(["SEMIFINAL0:A1vC2", "SEMIFINAL1:A3vC1"]);
   });
 
+  it("pairs A with C and B with D when the picture says so (four brackets)", () => {
+    const picture: PlayoffPicture = {
+      ...quarterPicture(true),
+      semifinalFeeds: [
+        [0, 2],
+        [1, 3],
+      ],
+    };
+    expect(
+      pairs(
+        planKnockoutMatches({
+          picture,
+          wildcardsTied: false,
+          matches: quarters(["A1", "A3", "C1", "C2"]),
+        }),
+      ),
+    ).toEqual(["SEMIFINAL0:A1vC1", "SEMIFINAL1:A3vC2"]);
+  });
+
   it("then sends the semifinal losers to bronze and the winners to gold", () => {
     const matches = [
       ...quarters(["A1", "A3", "C1", "C2"]),

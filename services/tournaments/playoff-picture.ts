@@ -77,6 +77,11 @@ export interface PlayoffPicture {
   pairings: PlayoffPairing[];
   /** The rounds after it, e.g. "Semifinal 1: winner of Quarterfinal A v …". */
   later: string[];
+  /**
+   * Which two quarterfinals (by position in `pairings`) feed each
+   * semifinal. Left out: Semifinal 1 is A v D and Semifinal 2 is B v C.
+   */
+  semifinalFeeds?: [[number, number], [number, number]];
 }
 
 function groupPools(rows: RoundRobinStandingRow[]): Map<string, RoundRobinStandingRow[]> | null {
@@ -93,7 +98,7 @@ function groupPools(rows: RoundRobinStandingRow[]): Map<string, RoundRobinStandi
 // `rows` as standings.service.ts returns them: ranked inside each bracket.
 export function playoffPicture(rows: RoundRobinStandingRow[]): PlayoffPicture | null {
   const pools = groupPools(rows);
-  if (!pools || pools.size < 1 || pools.size > 3) {
+  if (!pools || pools.size < 1 || pools.size > 4) {
     return null;
   }
   const labels = Array.from(pools.keys()).sort();
@@ -161,6 +166,59 @@ export function playoffPicture(rows: RoundRobinStandingRow[]): PlayoffPicture | 
         },
       ],
       later: [BRONZE_LINE, GOLD_LINE],
+    };
+  }
+
+  // Owner request (2026-12-10), Novice Men's with 22 teams in four
+  // brackets: the top 2 of each bracket make the quarterfinals — no
+  // wildcards. Brackets A and B cross over, and so do C and D; the two
+  // halves meet in the semifinals.
+  if (pools.size === 4) {
+    const [a, b, c, d] = labels.map((label) => pools.get(label) ?? []);
+    const [la, lb, lc, ld] = labels;
+    const first = (row: RoundRobinStandingRow, seed: number) =>
+      seedOf(row, seed, `1st in Bracket ${row.poolLabel}`);
+    const second = (row: RoundRobinStandingRow, seed: number) =>
+      seedOf(row, seed, `2nd in Bracket ${row.poolLabel}`);
+    return {
+      complete,
+      firstRound: "Quarterfinals",
+      pairings: [
+        {
+          label: "Quarterfinal A",
+          slot: `1st in Bracket ${la} v 2nd in Bracket ${lb}`,
+          team1: first(a[0], 1),
+          team2: second(b[1], 2),
+        },
+        {
+          label: "Quarterfinal B",
+          slot: `1st in Bracket ${lb} v 2nd in Bracket ${la}`,
+          team1: first(b[0], 3),
+          team2: second(a[1], 4),
+        },
+        {
+          label: "Quarterfinal C",
+          slot: `1st in Bracket ${lc} v 2nd in Bracket ${ld}`,
+          team1: first(c[0], 5),
+          team2: second(d[1], 6),
+        },
+        {
+          label: "Quarterfinal D",
+          slot: `1st in Bracket ${ld} v 2nd in Bracket ${lc}`,
+          team1: first(d[0], 7),
+          team2: second(c[1], 8),
+        },
+      ],
+      later: [
+        "Semifinal 1: winner of Quarterfinal A v winner of Quarterfinal C",
+        "Semifinal 2: winner of Quarterfinal B v winner of Quarterfinal D",
+        BRONZE_LINE,
+        GOLD_LINE,
+      ],
+      semifinalFeeds: [
+        [0, 2],
+        [1, 3],
+      ],
     };
   }
 
@@ -341,6 +399,13 @@ export function categoryRules({ poolCount, formats }: CategoryRulesInput): strin
       );
       lines.push(
         "Semifinal 1: winner of Quarterfinal A v winner of Quarterfinal D. Semifinal 2: winner of Quarterfinal B v winner of Quarterfinal C.",
+      );
+    } else if (poolCount === 4) {
+      lines.push(
+        "Quarterfinal A: 1st in Bracket A v 2nd in Bracket B. Quarterfinal B: 1st in Bracket B v 2nd in Bracket A. Quarterfinal C: 1st in Bracket C v 2nd in Bracket D. Quarterfinal D: 1st in Bracket D v 2nd in Bracket C.",
+      );
+      lines.push(
+        "Semifinal 1: winner of Quarterfinal A v winner of Quarterfinal C. Semifinal 2: winner of Quarterfinal B v winner of Quarterfinal D.",
       );
     } else if (poolCount === 2) {
       lines.push(

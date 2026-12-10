@@ -46,8 +46,25 @@ describe("playoffPicture", () => {
   it("is not drawn without brackets or for bracket counts it has no rule for", () => {
     expect(playoffPicture([row("a", null, 1, 0, 5)])).toBeNull();
     expect(
-      playoffPicture(["A", "B", "C", "D"].flatMap((label) => pool(label, [10, 5, -5, -10]))),
+      playoffPicture(["A", "B", "C", "D", "E"].flatMap((label) => pool(label, [10, 5, -5, -10]))),
     ).toBeNull();
+  });
+
+  it("sends the top two of four brackets to the quarterfinals, A with B and C with D", () => {
+    const picture = playoffPicture(
+      ["A", "B", "C", "D"].flatMap((label) => pool(label, [10, 5, -5, -10])),
+    );
+    expect(picture?.firstRound).toBe("Quarterfinals");
+    expect(picture?.complete).toBe(true);
+    expect(names(picture!)).toEqual(["A1 v B2", "B1 v A2", "C1 v D2", "D1 v C2"]);
+    expect(picture?.later.slice(0, 2)).toEqual([
+      "Semifinal 1: winner of Quarterfinal A v winner of Quarterfinal C",
+      "Semifinal 2: winner of Quarterfinal B v winner of Quarterfinal D",
+    ]);
+    expect(picture?.semifinalFeeds).toEqual([
+      [0, 2],
+      [1, 3],
+    ]);
   });
 
   it("crosses two brackets over into the semifinals", () => {
