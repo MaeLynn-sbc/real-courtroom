@@ -112,6 +112,14 @@ describe("buildTvSlides", () => {
     expect(slides.at(-1)?.kind).toBe("bracket");
   });
 
+  it("puts the playoff chart after the whole game schedule", () => {
+    const playoff = { complete: false, firstRound: "Semifinals", pairings: [], later: [] };
+    const kinds = buildTvSlides([{ ...board, playoff }])
+      .map((slide) => slide.kind)
+      .filter((kind) => kind !== "courts");
+    expect(kinds).toEqual(["standings", "standings", "matches", "matches", "bracket", "playoff"]);
+  });
+
   it("rotates courts and results even before any board exists", () => {
     const results = matches(1, "done").map((match) => ({ ...match, label: "Mixed Doubles" }));
     expect(buildTvSlides([], results).map((slide) => slide.kind)).toEqual(["courts", "results"]);

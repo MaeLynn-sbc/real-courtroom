@@ -98,9 +98,6 @@ function boardSlides(board: TournamentDisplayCategoryBoard, scheduleByTime: bool
   if (board.wildcards?.rows.length) {
     slides.push({ kind: "wildcards", title: board.name, wildcards: board.wildcards });
   }
-  if (board.playoff) {
-    slides.push({ kind: "playoff", title: board.name, playoff: board.playoff });
-  }
 
   let columns: TvMatchColumn[] = [];
   const flushColumns = () => {
@@ -169,6 +166,14 @@ function boardSlides(board: TournamentDisplayCategoryBoard, scheduleByTime: bool
     columns.push({ label: group.label, matches: group.matches });
   }
   flushColumns();
+
+  // Owner request (2026-12-11): "the quarters and semis and finals will
+  // be at the end of the sched. as of now its before the whole sched" —
+  // the playoff chart closes the category, after every game still to
+  // play.
+  if (board.playoff) {
+    slides.push({ kind: "playoff", title: board.name, playoff: board.playoff });
+  }
 
   return slides;
 }
