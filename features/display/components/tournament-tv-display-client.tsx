@@ -568,7 +568,11 @@ export function TournamentTvDisplayClient({
             just before it, instead of floating between the title and
             the clock. */}
         <div className="flex items-center gap-5">
-          <Logo size={layout === "scroll" ? "lg" : "2xl"} className="opacity-70" />
+          {/* Owner request (2026-12-11): "can u make the logo larger" —
+              as tall as the clock block beside it on the scrolling
+              screen too; the negative margin keeps the header from
+              growing and pushing the courts down. */}
+          <Logo size="2xl" className={cn("opacity-70", layout === "scroll" && "-my-3")} />
           {/* Owner request (2026-08-15): clock stacked on top, status
               line underneath, in one right-aligned column. */}
           <div className="text-right">
