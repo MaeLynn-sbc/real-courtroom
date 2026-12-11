@@ -1,3 +1,4 @@
+import { WildcardRaceTable } from "@/features/tournaments/components/wildcard-race-table";
 import { PublicCategoryTabs } from "@/features/tournaments/components/public-category-tabs";
 import { STAGE_LABELS } from "@/lib/match-stage";
 import { formatTeamPoolNumber } from "@/services/tournaments/bracket-generator";
@@ -6,6 +7,10 @@ import type { RoundRobinStandingRow } from "@/services/tournaments/standings-cal
 import { categoryPodium, PODIUM_PLACES } from "@/services/tournaments/podium";
 import { standingsService } from "@/services/tournaments/standings.service";
 import { tournamentService } from "@/services/tournaments/tournament.service";
+import {
+  calculateWildcardRace,
+  eliminationRoundIsFinished,
+} from "@/services/tournaments/wildcards";
 
 const LATEST_SHOWN = 8;
 
@@ -108,6 +113,13 @@ export async function TournamentOverview({
               pools.set(key, [...(pools.get(key) ?? []), row]);
             }
           }
+          // Owner request (2026-12-11): "in the standings, after all games
+          // if theres only 3 brackets, can the wildcards also appear
+          // there" — same rule as the website, the TV and the phone page.
+          const race =
+            standings.format === "ROUND_ROBIN" && eliminationRoundIsFinished(standings.rows)
+              ? calculateWildcardRace(standings.rows)
+              : null;
           return {
             id: category.id,
             label: hasEvents ? shortOf(category.name) : category.name,
@@ -184,6 +196,18 @@ export async function TournamentOverview({
                         Knockout category: see its scoresheet for the bracket.
                       </p>
                     )}
+                    {race && race.rows.length > 0 ? (
+                      <div className="flex flex-col gap-2">
+                        <h4 className="text-sm font-semibold">Wildcards</h4>
+                        <div className="overflow-x-auto">
+                          <WildcardRaceTable
+                            race={race}
+                            teamNames={Object.fromEntries(names)}
+                            teamPoolNumbers={{}}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="flex flex-col gap-6">
