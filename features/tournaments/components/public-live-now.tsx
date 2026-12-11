@@ -153,7 +153,15 @@ export function PublicLiveNow({
                     ) : (
                       "Between games"
                     )}
-                    {match.umpireName ? ` · Umpire: ${match.umpireName}` : ""}
+                  </p>
+                ) : null}
+                {/* Owner report (2026-12-11): "the umpires doesnt show" —
+                    on a line of its own, not at the tail of the status
+                    line, and also for a match scored from the dashboard. */}
+                {match.umpireName?.trim() ? (
+                  <p className="text-slate text-sm">
+                    Umpire:{" "}
+                    <span className="text-bone font-semibold">{match.umpireName.trim()}</span>
                   </p>
                 ) : null}
               </article>

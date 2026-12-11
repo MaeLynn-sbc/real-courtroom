@@ -202,6 +202,13 @@ function CourtCard({
             servingDots={match.servingDots}
             live={live}
           />
+          {/* Owner report (2026-12-11): "in the /live /illcity … the
+              umpires doesnt show" — same line as the TV's court box. */}
+          {live && match.umpireName ? (
+            <span className="text-slate text-xs">
+              Umpire: <span className="text-bone font-semibold">{match.umpireName}</span>
+            </span>
+          ) : null}
         </>
       ) : null}
     </Card>
