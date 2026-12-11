@@ -333,15 +333,23 @@ function CompactMatchRow({ match }: { match: TvScheduleMatch }) {
       >
         {when}
       </span>
+      {/* Owner report (2026-12-11): "the spacing is too wide after the
+          bracket names." In the by-time list the bracket takes the place
+          of the court column; a court, once given, sits in front of the
+          names. */}
       {match.groupLabel ? (
-        <span className="text-slate w-[104px] shrink-0 overflow-hidden text-[17px] font-bold text-ellipsis whitespace-nowrap 2xl:w-[136px] 2xl:text-[22px]">
+        <span className="text-slate w-[92px] shrink-0 overflow-hidden text-[17px] font-bold text-ellipsis whitespace-nowrap 2xl:w-[118px] 2xl:text-[22px]">
           {match.groupLabel}
         </span>
-      ) : null}
-      <span className="text-slate w-[84px] shrink-0 overflow-hidden text-[17px] text-ellipsis whitespace-nowrap 2xl:w-[110px] 2xl:text-[22px]">
-        {match.courtName ?? ""}
-      </span>
+      ) : (
+        <span className="text-slate w-[84px] shrink-0 overflow-hidden text-[17px] text-ellipsis whitespace-nowrap 2xl:w-[110px] 2xl:text-[22px]">
+          {match.courtName ?? ""}
+        </span>
+      )}
       <span className="text-bone block min-w-0 flex-1 overflow-hidden font-bold text-ellipsis whitespace-nowrap">
+        {match.groupLabel && match.courtName ? (
+          <span className="text-slate mr-3 text-[0.75em] font-normal">{match.courtName}</span>
+        ) : null}
         {match.team1}
         <span className="text-slate mx-3 text-[0.8em] font-normal">v</span>
         {match.team2}
