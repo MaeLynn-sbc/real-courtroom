@@ -562,34 +562,31 @@ export function TournamentTvDisplayClient({
           </h1>
         </div>
 
-        {/* Owner request (2026-08-15), LIVE during the tournament: "can
-            we center the courtroom logo in this area. between the
-            tournament text and the time... i mean after the tournament
-            text" — a real sibling of the title group and the clock
-            group (not nested inside either), so the row's own
-            justify-between naturally centers it in the gap between
-            them instead of crowding either side. */}
-        <Logo size={layout === "scroll" ? "lg" : "2xl"} className="opacity-70" />
-
-        {/* Owner request (2026-08-15): "put this above live updates
-            every 10 seconds to save space" — clock stacked on top,
-            status line underneath, both in one right-aligned column
-            instead of three separate header sections. */}
-        <div className="text-right">
-          <b className="font-display block text-[clamp(24px,3.5vw,36px)] leading-none font-extrabold">
-            {clockFormatter.format(now)}
-          </b>
-          <span className="text-slate block font-mono text-xs tracking-[0.2em] uppercase">
-            {dateFormatter.format(now)}
-          </span>
-          <span
-            className={cn(
-              "font-display block text-[1.4vh] font-light tracking-[0.14em] uppercase",
-              reconnecting ? "text-warning" : "text-slate",
-            )}
-          >
-            {reconnecting ? "Reconnecting…" : `Live · Updates every ${refreshIntervalSeconds}s`}
-          </span>
+        {/* Owner request (2026-12-11): "put this logo on the right side.
+            quite awkward its not really in the center. maybe before the
+            time and date" — The Courtroom's logo sits with the clock,
+            just before it, instead of floating between the title and
+            the clock. */}
+        <div className="flex items-center gap-5">
+          <Logo size={layout === "scroll" ? "lg" : "2xl"} className="opacity-70" />
+          {/* Owner request (2026-08-15): clock stacked on top, status
+              line underneath, in one right-aligned column. */}
+          <div className="text-right">
+            <b className="font-display block text-[clamp(24px,3.5vw,36px)] leading-none font-extrabold">
+              {clockFormatter.format(now)}
+            </b>
+            <span className="text-slate block font-mono text-xs tracking-[0.2em] uppercase">
+              {dateFormatter.format(now)}
+            </span>
+            <span
+              className={cn(
+                "font-display block text-[1.4vh] font-light tracking-[0.14em] uppercase",
+                reconnecting ? "text-warning" : "text-slate",
+              )}
+            >
+              {reconnecting ? "Reconnecting…" : `Live · Updates every ${refreshIntervalSeconds}s`}
+            </span>
+          </div>
         </div>
       </div>
 
