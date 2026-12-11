@@ -172,7 +172,10 @@ export interface TournamentDisplayPlayoff {
 }
 
 export interface TournamentDisplayPodium {
-  places: { label: string; team: string | null }[];
+  // `club`: the team's own name ("A's Court Boracay"), when it has one —
+  // owner request (2026-12-11): "the podium winners after their names
+  // can we include their team names".
+  places: { label: string; team: string | null; club?: string | null }[];
   // Whether the venue TV shows the winners. Always true now: the owner
   // settled on (2026-12-05) "once all matches are done … only show the
   // podium winners", so a finished category's winners stay on the TV
@@ -632,8 +635,12 @@ export class TournamentDisplayService {
         continue;
       }
       const teamNames = new Map<string, string>();
+      const teamClubs = new Map<string, string>();
       const teamNumbers = new Map<string, string | null>();
       for (const registration of category.registrations) {
+        if (registration.team.name?.trim()) {
+          teamClubs.set(registration.teamId, registration.team.name.trim());
+        }
         teamNames.set(
           registration.teamId,
           toDisplayTeam(registration.team, null).names.join(" / "),
@@ -757,6 +764,7 @@ export class TournamentDisplayService {
             places: PODIUM_PLACES.filter((place) => medals[place.key] !== null).map((place) => ({
               label: place.label,
               team: nameOf(medals[place.key]),
+              club: teamClubs.get(medals[place.key] ?? "") ?? null,
             })),
           }
         : null;

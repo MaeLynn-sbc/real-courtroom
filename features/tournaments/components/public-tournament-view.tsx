@@ -91,10 +91,16 @@ export async function PublicTournamentView({
         standingsService.getStandings(category.id),
       ]);
       const teamNames: Record<string, string> = {};
+      // The team's own name ("A's Court Boracay"), shown after the
+      // players of a podium place (owner request, 2026-12-11).
+      const teamClubs: Record<string, string> = {};
       const teamPoolNumbers: Record<string, string | null> = {};
       for (const registration of fullCategory?.registrations ?? []) {
         const player1Name = registration.team.player1.user.name ?? "Unknown player";
         const player2 = registration.team.player2;
+        if (registration.team.name?.trim()) {
+          teamClubs[registration.teamId] = registration.team.name.trim();
+        }
         teamNames[registration.teamId] = player2
           ? `${player1Name} / ${player2.user.name ?? "Unknown player"}`
           : player1Name;
@@ -103,7 +109,7 @@ export async function PublicTournamentView({
           registration.poolPosition,
         );
       }
-      return { category, matches, standings, teamNames, teamPoolNumbers, fullCategory };
+      return { category, matches, standings, teamNames, teamClubs, teamPoolNumbers, fullCategory };
     }),
   );
 
@@ -196,7 +202,15 @@ export async function PublicTournamentView({
         <PublicCategoryTabs
           defaultId={defaultCategoryId}
           tabs={categoryData.map(
-            ({ category, matches, standings, teamNames, teamPoolNumbers, fullCategory }) => ({
+            ({
+              category,
+              matches,
+              standings,
+              teamNames,
+              teamClubs,
+              teamPoolNumbers,
+              fullCategory,
+            }) => ({
               id: category.id,
               label:
                 shortNamesAreDistinct || hasEvents
@@ -254,6 +268,11 @@ export async function PublicTournamentView({
                                       {teamId
                                         ? (teamNames[teamId] ?? "Unknown team")
                                         : "To be decided"}
+                                      {teamId && teamClubs[teamId] ? (
+                                        <span className="text-green block text-sm font-semibold">
+                                          {teamClubs[teamId]}
+                                        </span>
+                                      ) : null}
                                     </dd>
                                   </div>
                                 );

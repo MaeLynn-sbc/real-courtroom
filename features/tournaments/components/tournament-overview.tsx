@@ -53,7 +53,11 @@ export async function TournamentOverview({
         standingsService.getStandings(category.id),
       ]);
       const names = new Map<string, string>();
+      const clubs = new Map<string, string>();
       for (const registration of fullCategory?.registrations ?? []) {
+        if (registration.team.name?.trim()) {
+          clubs.set(registration.teamId, registration.team.name.trim());
+        }
         const number = formatTeamPoolNumber(registration.poolLabel, registration.poolPosition);
         const players = [registration.team.player1, registration.team.player2]
           .filter((player) => player !== null)
@@ -61,7 +65,7 @@ export async function TournamentOverview({
           .join(" / ");
         names.set(registration.teamId, number ? `${number}. ${players}` : players);
       }
-      return { category, matches, standings, names };
+      return { category, matches, standings, names, clubs };
     }),
   );
   if (data.length === 0) {
@@ -89,7 +93,7 @@ export async function TournamentOverview({
         tone="dashboard"
         syncAddress={false}
         defaultId={defaultId}
-        tabs={data.map(({ category, matches, standings, names }) => {
+        tabs={data.map(({ category, matches, standings, names, clubs }) => {
           const nameOf = (teamId: string | null) =>
             (teamId && names.get(teamId)) || "To be decided";
           const medals = categoryPodium(matches);
@@ -141,7 +145,15 @@ export async function TournamentOverview({
                       {PODIUM_PLACES.filter((place) => medals[place.key] !== null).map((place) => (
                         <div key={place.key} className="flex flex-col sm:flex-row sm:gap-4">
                           <dt className="text-muted-foreground w-44 shrink-0">{place.label}</dt>
-                          <dd className="font-semibold">{nameOf(medals[place.key])}</dd>
+                          <dd className="font-semibold">
+                            {nameOf(medals[place.key])}
+                            {clubs.get(medals[place.key] ?? "") ? (
+                              <span className="text-muted-foreground font-normal">
+                                {" "}
+                                · {clubs.get(medals[place.key] ?? "")}
+                              </span>
+                            ) : null}
+                          </dd>
                         </div>
                       ))}
                     </dl>

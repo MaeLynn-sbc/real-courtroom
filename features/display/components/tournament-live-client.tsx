@@ -310,6 +310,9 @@ function CategorySection({
               >
                 {place.team ?? "To be decided"}
               </p>
+              {place.team && place.club ? (
+                <p className="text-green text-[12px] font-semibold break-words">{place.club}</p>
+              ) : null}
             </div>
           ))}
         </div>

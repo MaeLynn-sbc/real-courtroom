@@ -502,14 +502,21 @@ export function TournamentTvBoardSlide({
                 )}
               >
                 {place.team ? (
-                  place.team.split(" / ").map((name, nameIndex) => (
-                    <span
-                      key={nameIndex}
-                      className="block w-full overflow-hidden text-ellipsis whitespace-nowrap"
-                    >
-                      {name}
-                    </span>
-                  ))
+                  <>
+                    {place.team.split(" / ").map((name, nameIndex) => (
+                      <span
+                        key={nameIndex}
+                        className="block w-full overflow-hidden text-ellipsis whitespace-nowrap"
+                      >
+                        {name}
+                      </span>
+                    ))}
+                    {place.club ? (
+                      <span className="text-green block w-full overflow-hidden text-[0.6em] font-bold text-ellipsis whitespace-nowrap">
+                        {place.club}
+                      </span>
+                    ) : null}
+                  </>
                 ) : (
                   <span className="text-[20px]">To be decided</span>
                 )}
