@@ -400,12 +400,14 @@ function CorrectScoreModal({
   state,
   onCancel,
   onSave,
+  onSwitchSides,
 }: {
   view: UmpireMatchView;
   config: UmpireConfig;
   state: LiveState;
   onCancel: () => void;
   onSave: (event: Extract<UmpireEvent, { type: "ADJUST" }>) => void;
+  onSwitchSides: () => void;
 }) {
   const [score, setScore] = useState<[number, number]>([state.score[0], state.score[1]]);
   const [servingTeam, setServingTeam] = useState<TeamIndex>(state.servingTeam);
@@ -482,6 +484,19 @@ function CorrectScoreModal({
           />
         </>
       ) : null}
+      {/* Owner request (2026-12-12): "in correct button can we add switch
+          sides. sometimes the teams are assigned at wrong sides." The
+          same fix as in More, here where umpires look for it. Swaps the
+          sides right away and leaves the score as it is. */}
+      <div className="border-line flex flex-col gap-2 border-t pt-3">
+        <p className="text-slate text-sm">
+          Left: {teamName(view.teams[state.leftTeam])} · Right:{" "}
+          {teamName(view.teams[state.leftTeam === 0 ? 1 : 0])}
+        </p>
+        <button type="button" className={SECONDARY} onClick={onSwitchSides}>
+          Switch sides (teams are on the wrong side)
+        </button>
+      </div>
       <div className="flex gap-2">
         <button type="button" className={`${SECONDARY} flex-1`} onClick={onCancel}>
           Cancel
@@ -1185,6 +1200,10 @@ export function UmpireScorer({ initialView }: { initialView: UmpireMatchView }) 
           onCancel={() => setDialog("none")}
           onSave={(event) => {
             dispatch({ kind: "event", event });
+            setDialog("none");
+          }}
+          onSwitchSides={() => {
+            dispatch({ kind: "event", event: { type: "SWITCH_ENDS" } });
             setDialog("none");
           }}
         />
