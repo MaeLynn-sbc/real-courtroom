@@ -25,7 +25,17 @@ export class StandingsService {
       include: { scores: { select: { team1Score: true, team2Score: true } } },
     });
 
-    const matchInputs: StandingsMatchInput[] = matches.map((match) => ({
+    // Owner report (2026-12-12), after a Novice quarterfinal moved the
+    // wildcards: "once the quarters is finished, make sure that the
+    // wildcards are permanent. and the quarter results doesnt add in
+    // their points." In a round robin only the bracket games (no stage)
+    // count toward the standings; quarterfinals, semifinals, bronze and
+    // final are knockout games and leave the table — and so the
+    // wildcards and the seeding taken from it — exactly as the
+    // elimination round left it.
+    const counted =
+      category.format === "ROUND_ROBIN" ? matches.filter((match) => match.stage === null) : matches;
+    const matchInputs: StandingsMatchInput[] = counted.map((match) => ({
       round: match.round ?? 0,
       team1Id: match.team1Id,
       team2Id: match.team2Id,
