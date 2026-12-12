@@ -120,7 +120,7 @@ export function ManualResultForm({
             { team: team2, value: score2, set: setScore2 },
           ] as const
         ).map(({ team, value, set }) => (
-          <label key={team.id} className="flex items-center gap-3">
+          <div key={team.id} className="flex flex-wrap items-center gap-3">
             <Input
               type="number"
               min={0}
@@ -130,40 +130,31 @@ export function ManualResultForm({
               onChange={(event) => set(event.target.value)}
               aria-label={`Score, ${team.name}`}
             />
-            <span className="min-w-0 font-medium">{team.name}</span>
-          </label>
+            <span className="min-w-0 flex-1 font-medium">{team.name}</span>
+            {/* Owner request (2026-12-12): "when entering score show the
+                walkover button" — a plainly named button on each team's
+                own line, not a row of names underneath. */}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              disabled={isPending}
+              onClick={() => walkover(team)}
+            >
+              Wins by walkover
+            </Button>
+          </div>
         ))}
-        <div>
-          <Button type="button" size="sm" disabled={isPending} onClick={save}>
-            Save result
-          </Button>
-        </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground text-xs">Walkover, winner:</span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={isPending}
-          onClick={() => walkover(team1)}
-        >
-          {team1.name}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={isPending}
-          onClick={() => walkover(team2)}
-        >
-          {team2.name}
+      <div className="flex items-center gap-2">
+        <Button type="button" size="sm" disabled={isPending} onClick={save}>
+          Save result
         </Button>
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="ml-auto"
           disabled={isPending}
           onClick={() => setOpen(false)}
         >
