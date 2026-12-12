@@ -58,6 +58,12 @@ export interface TournamentDisplayMatch {
   // umpire only at the bottom not other details." Whoever is scoring the
   // match from the umpire app; null until someone has opened it there.
   umpireName?: string | null;
+  // Owner report (2026-12-12): "in /ttv right now, the sched for mens is
+  // appearing. it shouldnt be coz its for tomorrow and off on tv is the
+  // settings … they are on next up and so on." True when the match's
+  // category is switched off for the TV; the TV leaves such a match out
+  // of the boxes it fills by itself. The phone page shows them all.
+  hiddenOnTv?: boolean;
   status: "SCHEDULED" | "IN_PROGRESS";
   // Null until a court has ever been assigned — the TV watches this
   // value (paired with the match id) to decide when to (re-)speak, not
@@ -367,7 +373,9 @@ export class TournamentDisplayService {
           },
         },
         tournamentCategory: {
-          include: { tournament: { select: { id: true, name: true, logoUrl: true } } },
+          include: {
+            tournament: { select: { id: true, name: true, logoUrl: true, matchSettings: true } },
+          },
         },
       },
       // IN_PROGRESS first (already on court, most relevant), then
@@ -427,6 +435,11 @@ export class TournamentDisplayService {
         match.round,
       ),
       umpireName: match.umpireName?.trim() || null,
+      hiddenOnTv: match.tournamentCategory
+        ? parseMatchSettings(
+            match.tournamentCategory.tournament.matchSettings,
+          ).tvHiddenCategoryIds.includes(match.tournamentCategory.id)
+        : false,
       status: match.status === "IN_PROGRESS" ? "IN_PROGRESS" : "SCHEDULED",
       announcementRequestedAt: match.announcementRequestedAt?.toISOString() ?? null,
       stagedSlot: match.stagedSlot,
@@ -521,7 +534,7 @@ export class TournamentDisplayService {
     if (!soleTournament && distinctTournaments.size === 0) {
       const liveTournaments = await prisma.tournament.findMany({
         where: { status: { notIn: ["DRAFT", "COMPLETED", "CANCELLED"] } },
-        select: { id: true, name: true, logoUrl: true },
+        select: { id: true, name: true, logoUrl: true, matchSettings: true },
       });
       if (liveTournaments.length === 1) {
         soleTournament = liveTournaments[0];

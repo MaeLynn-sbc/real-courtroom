@@ -620,7 +620,10 @@ export function TournamentTvDisplayClient({
             ))}
           </div>
           <div className="shrink-0">
-            <NextUpRow staged={data.staged} unscheduled={data.unscheduled} />
+            <NextUpRow
+              staged={data.staged}
+              unscheduled={data.unscheduled.filter((match) => !match.hiddenOnTv)}
+            />
           </div>
           {/* The only part that moves: results, standings, schedules.
               Its wrapper is also where a final score flashes (owner
@@ -679,7 +682,10 @@ export function TournamentTvDisplayClient({
               />
             ))}
           </div>
-          <NextUpRow staged={data.staged} unscheduled={data.unscheduled} />
+          <NextUpRow
+            staged={data.staged}
+            unscheduled={data.unscheduled.filter((match) => !match.hiddenOnTv)}
+          />
         </>
       )}
 
