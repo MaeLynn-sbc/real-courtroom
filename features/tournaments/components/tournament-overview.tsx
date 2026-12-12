@@ -1,3 +1,4 @@
+import { ManualResultForm } from "@/features/tournaments/components/manual-result-form";
 import { WildcardRaceTable } from "@/features/tournaments/components/wildcard-race-table";
 import { PublicCategoryTabs } from "@/features/tournaments/components/public-category-tabs";
 import { STAGE_LABELS } from "@/lib/match-stage";
@@ -29,6 +30,13 @@ const roundOf = (match: Matches[number]) =>
       ? `Bracket ${match.poolLabel}`
       : "Elimination";
 
+// The score already saved for a game (an umpire started it), to start
+// the manual entry from.
+const firstSetOf = (match: Matches[number]) => {
+  const set = match.scores.find((score) => score.setNumber === 1);
+  return set ? { team1: set.team1Score, team2: set.team2Score } : null;
+};
+
 const finished = (match: Matches[number]) =>
   match.status === "COMPLETED" || match.status === "WALKOVER";
 
@@ -38,9 +46,11 @@ const finished = (match: Matches[number]) =>
 // podium winners. Read-only: scoring and court assignment stay in each
 // category's scoresheet.
 export async function TournamentOverview({
+  tournamentId,
   categories,
   playoffRowsByCategory,
 }: {
+  tournamentId: string;
   categories: { id: string; name: string }[];
   /** The estimated knockout rounds of a category that has not reached them yet. */
   playoffRowsByCategory: Map<string, { time: string; label: string; text: string }[]>;
@@ -102,7 +112,7 @@ export async function TournamentOverview({
             label: "Game schedule",
             slug: "game-schedule",
             group: hasEvents ? "Game schedule" : undefined,
-            content: <WholeSchedule key="game-schedule" data={data} />,
+            content: <WholeSchedule key="game-schedule" tournamentId={tournamentId} data={data} />,
           },
           ...data.map(({ category, matches, standings, names, clubs }) => {
             const nameOf = (teamId: string | null) =>
@@ -284,7 +294,7 @@ export async function TournamentOverview({
                             {upcoming.map((match) => (
                               <li
                                 key={match.id}
-                                className="flex gap-3 border-b py-1.5 last:border-b-0"
+                                className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b py-1.5 last:border-b-0"
                               >
                                 <span className="w-28 shrink-0 tabular-nums">
                                   {match.status === "IN_PROGRESS" ? (
@@ -305,6 +315,16 @@ export async function TournamentOverview({
                                   <span className="text-muted-foreground">v</span>{" "}
                                   {nameOf(match.team2Id)}
                                 </span>
+                                {match.team2Id ? (
+                                  <ManualResultForm
+                                    tournamentId={tournamentId}
+                                    categoryId={category.id}
+                                    matchId={match.id}
+                                    team1={{ id: match.team1Id, name: nameOf(match.team1Id) }}
+                                    team2={{ id: match.team2Id, name: nameOf(match.team2Id) }}
+                                    initialScore={firstSetOf(match)}
+                                  />
+                                ) : null}
                               </li>
                             ))}
                             {playoffRows.map((row) => (
@@ -345,8 +365,10 @@ const hour = new Intl.DateTimeFormat("en-PH", {
 });
 
 function WholeSchedule({
+  tournamentId,
   data,
 }: {
+  tournamentId: string;
   data: { category: { id: string; name: string }; matches: Matches; names: Map<string, string> }[];
 }) {
   const games = data
@@ -393,7 +415,7 @@ function WholeSchedule({
               {group.games.map(({ match, category, names }) => (
                 <li
                   key={match.id}
-                  className="flex flex-wrap gap-x-3 border-b py-1.5 last:border-b-0"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b py-1.5 last:border-b-0"
                 >
                   <span className="w-20 shrink-0 tabular-nums">
                     {match.status === "IN_PROGRESS" ? (
@@ -413,6 +435,16 @@ function WholeSchedule({
                     <span className="text-muted-foreground">v</span>{" "}
                     {(match.team2Id && names.get(match.team2Id)) || "To be decided"}
                   </span>
+                  {match.team2Id ? (
+                    <ManualResultForm
+                      tournamentId={tournamentId}
+                      categoryId={category.id}
+                      matchId={match.id}
+                      team1={{ id: match.team1Id, name: names.get(match.team1Id) ?? "Team 1" }}
+                      team2={{ id: match.team2Id, name: names.get(match.team2Id) ?? "Team 2" }}
+                      initialScore={firstSetOf(match)}
+                    />
+                  ) : null}
                 </li>
               ))}
             </ul>

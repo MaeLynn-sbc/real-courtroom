@@ -181,6 +181,7 @@ export default async function TournamentDetailPage({ params }: TournamentDetailP
       </section>
 
       <TournamentOverview
+        tournamentId={tournament.id}
         categories={tournament.categories.filter((category) => category._count.matches > 0)}
         playoffRowsByCategory={playoffRowsByCategory}
       />
