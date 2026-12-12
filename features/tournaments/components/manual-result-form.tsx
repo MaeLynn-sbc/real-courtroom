@@ -110,31 +110,34 @@ export function ManualResultForm({
 
   return (
     <div className="bg-muted/40 flex basis-full flex-col gap-3 rounded-lg border p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="min-w-0 font-medium">{team1.name}</span>
-        <Input
-          type="number"
-          min={0}
-          inputMode="numeric"
-          className="w-16"
-          value={score1}
-          onChange={(event) => setScore1(event.target.value)}
-          aria-label={`Score, ${team1.name}`}
-        />
-        <span className="text-muted-foreground">–</span>
-        <Input
-          type="number"
-          min={0}
-          inputMode="numeric"
-          className="w-16"
-          value={score2}
-          onChange={(event) => setScore2(event.target.value)}
-          aria-label={`Score, ${team2.name}`}
-        />
-        <span className="min-w-0 font-medium">{team2.name}</span>
-        <Button type="button" size="sm" disabled={isPending} onClick={save}>
-          Save result
-        </Button>
+      {/* Owner request (2026-12-12): "make the box near their names so it
+          would be easy to encode" — one line per team, its score box
+          right after its name. */}
+      <div className="flex flex-col gap-2">
+        {(
+          [
+            { team: team1, value: score1, set: setScore1 },
+            { team: team2, value: score2, set: setScore2 },
+          ] as const
+        ).map(({ team, value, set }) => (
+          <label key={team.id} className="flex items-center gap-3">
+            <Input
+              type="number"
+              min={0}
+              inputMode="numeric"
+              className="w-16 shrink-0"
+              value={value}
+              onChange={(event) => set(event.target.value)}
+              aria-label={`Score, ${team.name}`}
+            />
+            <span className="min-w-0 font-medium">{team.name}</span>
+          </label>
+        ))}
+        <div>
+          <Button type="button" size="sm" disabled={isPending} onClick={save}>
+            Save result
+          </Button>
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-muted-foreground text-xs">Walkover, winner:</span>
