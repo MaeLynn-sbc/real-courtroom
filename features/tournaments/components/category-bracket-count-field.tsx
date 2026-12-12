@@ -64,7 +64,10 @@ export function CategoryBracketCountField({
     <div className="flex items-center gap-2">
       <select
         aria-label={`Number of brackets for ${categoryName}`}
-        className="border-input bg-background h-8 rounded-md border px-2 text-sm disabled:opacity-50"
+        // Owner report (2026-12-12): "cant read the text" — the control
+        // took the table's dark text on its own dark background. Light
+        // text on the closed control; the open list is plain black on white.
+        className="border-input bg-background text-foreground h-8 rounded-md border px-2 text-sm disabled:opacity-50 [&>option]:bg-white [&>option]:text-black"
         disabled={isPending}
         value={value ?? ""}
         onChange={(event) => save(event.target.value === "" ? null : Number(event.target.value))}
