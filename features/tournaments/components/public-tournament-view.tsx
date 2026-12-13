@@ -5,6 +5,7 @@ import { SiteHeader } from "@/components/layout/site-header";
 import { PublicBracketView } from "@/features/tournaments/components/public-bracket-view";
 import { PublicLatestResults } from "@/features/tournaments/components/public-latest-results";
 import { PublicGameSchedule } from "@/features/tournaments/components/public-game-schedule";
+import { PublicResults } from "@/features/tournaments/components/public-results";
 import { PublicCategoryTabs } from "@/features/tournaments/components/public-category-tabs";
 import { PublicLiveNow } from "@/features/tournaments/components/public-live-now";
 import { PublicLiveRefresh } from "@/features/tournaments/components/public-live-refresh";
@@ -220,6 +221,29 @@ export async function PublicTournamentView({
                       categoryName: category.name,
                       teamPoolNumbers,
                     })),
+                  )}
+                />
+              ),
+            },
+            // Owner request (2026-12-13): "1 button for game results …
+            // so people can check in 1 page and not click each category."
+            {
+              id: "results",
+              label: "Results",
+              slug: "results",
+              group: hasEvents ? "Results" : undefined,
+              content: (
+                <PublicResults
+                  key="results"
+                  categories={categoryData.map(
+                    ({ category, matches, teamNames, teamClubs, teamPoolNumbers }) => ({
+                      id: category.id,
+                      name: category.name,
+                      matches,
+                      teamNames,
+                      teamClubs,
+                      teamPoolNumbers,
+                    }),
                   )}
                 />
               ),
