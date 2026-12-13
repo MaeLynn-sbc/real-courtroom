@@ -347,6 +347,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           <div className="grid grid-cols-1 gap-x-12 gap-y-9 lg:grid-cols-[2fr_1fr]">
             {/* LEFT: hero copy, CTAs, Find Us */}
             <div>
+              {/* Owner request (2026-12-13): "can we add first here Open
+                  Play Daily. 7am - 11pm" — the first thing on the page. */}
+              <p className="mb-5">
+                <span className="bg-green text-navy-900 font-display inline-flex flex-wrap items-baseline gap-x-3 rounded-lg px-4 py-2 text-[clamp(20px,3vw,30px)] leading-none font-extrabold uppercase">
+                  Open Play Daily
+                  <span className="font-jetbrains text-[0.6em] font-bold tracking-[0.08em]">
+                    7 AM – 11 PM
+                  </span>
+                </span>
+              </p>
               <span className="font-jetbrains text-green text-[11px] font-bold tracking-[0.22em] uppercase">
                 Indoor courts · Everyone welcome
               </span>
