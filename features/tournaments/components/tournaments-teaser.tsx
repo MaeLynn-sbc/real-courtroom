@@ -120,6 +120,7 @@ export async function TournamentsTeaser() {
                   {[
                     { label: "Game schedule", hash: "schedule" },
                     { label: "Results", hash: "results" },
+                    { label: "Podium finishers", hash: "podium" },
                   ].map((page) => (
                     <Link
                       key={page.hash}

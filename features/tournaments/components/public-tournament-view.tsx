@@ -5,7 +5,10 @@ import { SiteHeader } from "@/components/layout/site-header";
 import { PublicBracketView } from "@/features/tournaments/components/public-bracket-view";
 import { PublicLatestResults } from "@/features/tournaments/components/public-latest-results";
 import { PublicGameSchedule } from "@/features/tournaments/components/public-game-schedule";
-import { PublicResults } from "@/features/tournaments/components/public-results";
+import {
+  PublicPodiumFinishers,
+  PublicResults,
+} from "@/features/tournaments/components/public-results";
 import { PublicCategoryTabs } from "@/features/tournaments/components/public-category-tabs";
 import { PublicLiveNow } from "@/features/tournaments/components/public-live-now";
 import { PublicLiveRefresh } from "@/features/tournaments/components/public-live-refresh";
@@ -235,6 +238,29 @@ export async function PublicTournamentView({
               content: (
                 <PublicResults
                   key="results"
+                  categories={categoryData.map(
+                    ({ category, matches, teamNames, teamClubs, teamPoolNumbers }) => ({
+                      id: category.id,
+                      name: category.name,
+                      matches,
+                      teamNames,
+                      teamClubs,
+                      teamPoolNumbers,
+                    }),
+                  )}
+                />
+              ),
+            },
+            // Owner request (2026-12-13): "create a new one for podium
+            // finishers together with their team names."
+            {
+              id: "podium",
+              label: "Podium finishers",
+              slug: "podium",
+              standalone: true,
+              content: (
+                <PublicPodiumFinishers
+                  key="podium"
                   categories={categoryData.map(
                     ({ category, matches, teamNames, teamClubs, teamPoolNumbers }) => ({
                       id: category.id,
