@@ -112,6 +112,24 @@ export async function TournamentsTeaser() {
               </summary>
 
               <div className="border-line border-t p-6">
+                {/* Owner report (2026-12-13), of the Game schedule and
+                    Results buttons: "its not here when u go to just
+                    thecourtroomkalibo.com" — the same two pages, one tap
+                    from the homepage, in the same bright colour. */}
+                <div className="mb-5 flex flex-wrap gap-2">
+                  {[
+                    { label: "Game schedule", hash: "schedule" },
+                    { label: "Results", hash: "results" },
+                  ].map((page) => (
+                    <Link
+                      key={page.hash}
+                      href={`/tournaments/${group.tournamentSlug}#${page.hash}`}
+                      className="font-display bg-bone text-navy-900 border-bone hover:bg-green hover:border-green focus-visible:outline-green inline-flex min-h-11 items-center rounded-lg border px-4 text-lg leading-none font-extrabold uppercase transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                    >
+                      {page.label}
+                    </Link>
+                  ))}
+                </div>
                 <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
                   {group.categories.map((category) => (
                     <Link
