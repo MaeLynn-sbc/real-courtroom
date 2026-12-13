@@ -211,7 +211,7 @@ export async function PublicTournamentView({
               id: "game-schedule",
               label: "Game schedule",
               slug: "schedule",
-              group: hasEvents ? "Game schedule" : undefined,
+              standalone: true,
               content: (
                 <PublicGameSchedule
                   key="game-schedule"
@@ -231,7 +231,7 @@ export async function PublicTournamentView({
               id: "results",
               label: "Results",
               slug: "results",
-              group: hasEvents ? "Results" : undefined,
+              standalone: true,
               content: (
                 <PublicResults
                   key="results"

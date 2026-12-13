@@ -111,7 +111,7 @@ export async function TournamentOverview({
             id: "game-schedule",
             label: "Game schedule",
             slug: "game-schedule",
-            group: hasEvents ? "Game schedule" : undefined,
+            standalone: true,
             content: <WholeSchedule key="game-schedule" tournamentId={tournamentId} data={data} />,
           },
           ...data.map(({ category, matches, standings, names, clubs }) => {

@@ -14,6 +14,11 @@ export interface PublicCategoryTab {
    * the picked event's categories are listed under it.
    */
   group?: string;
+  /**
+   * A page of its own rather than a category (Game schedule, Results):
+   * gets the first row, in its own colour, above the events.
+   */
+  standalone?: boolean;
   content: ReactNode;
 }
 
@@ -26,6 +31,8 @@ const TONES = {
       "font-display min-h-11 shrink-0 rounded-lg border px-4 text-lg leading-none font-extrabold uppercase",
     on: "bg-green text-navy-900 border-green",
     off: "border-line bg-navy-800 text-bone",
+    pageOn: "bg-green text-navy-900 border-green",
+    pageOff: "bg-bone text-navy-900 border-bone",
   },
   // The staff dashboard.
   dashboard: {
@@ -34,6 +41,8 @@ const TONES = {
     button: "min-h-10 shrink-0 rounded-lg border px-4 text-sm font-semibold",
     on: "bg-primary text-primary-foreground border-primary",
     off: "border-border bg-background text-foreground",
+    pageOn: "bg-primary text-primary-foreground border-primary",
+    pageOff: "bg-foreground text-background border-foreground",
   },
 } as const;
 
@@ -84,9 +93,20 @@ export function PublicCategoryTabs({
     }
   }
 
-  const groups = Array.from(new Set(tabs.map((tab) => tab.group ?? "")));
+  // Owner request (2026-12-13): "can we have diff color for the game
+  // sched and results. then the next line would be the categories" — the
+  // pages of their own sit on the first row, filled in a bright colour
+  // "to emphasize it" (green once picked, like every button); the
+  // events (or the categories) start on the next line.
+  const pages = tabs.filter((tab) => tab.standalone);
+  const categories = tabs.filter((tab) => !tab.standalone);
+  const groups = Array.from(new Set(categories.map((tab) => tab.group ?? "")));
   const grouped = groups.length > 1 && !groups.includes("");
-  const shown = grouped ? tabs.filter((tab) => tab.group === active.group) : tabs;
+  const shown = grouped
+    ? active.standalone
+      ? []
+      : categories.filter((tab) => tab.group === active.group)
+    : categories;
   const style = TONES[tone];
   const buttonClass = (isActive: boolean) => `${style.button} ${isActive ? style.on : style.off}`;
 
@@ -94,12 +114,30 @@ export function PublicCategoryTabs({
     <>
       {tabs.length > 1 ? (
         <nav aria-label="Categories" className={`flex flex-col gap-2 ${style.nav}`}>
+          {pages.length > 0 ? (
+            <div className={style.row}>
+              {pages.map((tab) => {
+                const isActive = tab.id === active.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => pick(tab)}
+                    className={`${style.button} ${isActive ? style.pageOn : style.pageOff}`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
           {grouped ? (
             <div className={style.row}>
               {groups.map((group) => {
-                const isActive = group === active.group;
+                const isActive = !active.standalone && group === active.group;
                 // Picking an event opens its first category.
-                const first = tabs.find((tab) => tab.group === group);
+                const first = categories.find((tab) => tab.group === group);
                 return (
                   <button
                     key={group}
@@ -114,7 +152,7 @@ export function PublicCategoryTabs({
               })}
             </div>
           ) : null}
-          {shown.length > 1 ? (
+          {shown.length > 1 || (!grouped && shown.length === 1 && pages.length > 0) ? (
             <div className={style.row}>
               {shown.map((tab) => {
                 const isActive = tab.id === active.id;
