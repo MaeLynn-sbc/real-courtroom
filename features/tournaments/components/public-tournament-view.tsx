@@ -4,7 +4,12 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { PublicBracketView } from "@/features/tournaments/components/public-bracket-view";
 import { PublicLatestResults } from "@/features/tournaments/components/public-latest-results";
-import { PublicGameSchedule } from "@/features/tournaments/components/public-game-schedule";
+import {
+  PublicGameSchedule,
+  publicRoundLabel,
+} from "@/features/tournaments/components/public-game-schedule";
+import { PublicPlayerSearch } from "@/features/tournaments/components/public-player-search";
+import { foldName, type PlayerSearchEntry } from "@/features/tournaments/lib/player-search";
 import {
   PublicPodiumFinishers,
   PublicResults,
@@ -126,6 +131,58 @@ export async function PublicTournamentView({
       .map((match) => ({ match, categoryName: category.name })),
   );
 
+  // Owner request (2026-12-20): player search — every player of every
+  // category, the same person in two categories under one name, with
+  // their teams and games.
+  const playersByKey = new Map<string, PlayerSearchEntry>();
+  for (const { category, matches, teamNames, teamClubs, fullCategory } of categoryData) {
+    const playerNamesOf = new Map<string, string[]>();
+    for (const registration of fullCategory?.registrations ?? []) {
+      const names = [registration.team.player1, registration.team.player2]
+        .filter((player) => player !== null)
+        .map((player) => player.user.name?.trim())
+        .filter((name): name is string => Boolean(name) && name !== "TBA");
+      playerNamesOf.set(registration.teamId, names);
+      for (const name of names) {
+        const key = foldName(name);
+        const entry = playersByKey.get(key) ?? { key, name, teams: [], games: [] };
+        entry.teams.push({
+          categoryName: category.name,
+          label: teamNames[registration.teamId] ?? name,
+          club: teamClubs[registration.teamId] ?? null,
+        });
+        playersByKey.set(key, entry);
+      }
+    }
+    for (const match of matches) {
+      if (!match.team2Id || match.status === "CANCELLED") {
+        continue;
+      }
+      for (const [mine, theirs, index] of [
+        [match.team1Id, match.team2Id, 0],
+        [match.team2Id, match.team1Id, 1],
+      ] as const) {
+        const set = match.scores[0];
+        for (const name of playerNamesOf.get(mine) ?? []) {
+          playersByKey.get(foldName(name))?.games.push({
+            id: `${match.id}-${index}`,
+            categoryName: category.name,
+            round: publicRoundLabel(match),
+            at: match.scheduledAt?.toISOString() ?? null,
+            court: match.court?.name ?? null,
+            status: match.status as "SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "WALKOVER",
+            myTeam: teamNames[mine] ?? "",
+            opponent: teamNames[theirs] ?? "To be decided",
+            myScore: set ? (index === 0 ? set.team1Score : set.team2Score) : null,
+            opponentScore: set ? (index === 0 ? set.team2Score : set.team1Score) : null,
+            won: match.winnerTeamId ? match.winnerTeamId === mine : null,
+          });
+        }
+      }
+    }
+  }
+  const searchPlayers = [...playersByKey.values()];
+
   // The category a visitor sees first: the one being played, else the
   // first that still has matches to play, else the last one (everything
   // is over).
@@ -191,6 +248,8 @@ export async function PublicTournamentView({
           ) : null}
         </div>
       </section>
+
+      {searchPlayers.length > 0 ? <PublicPlayerSearch players={searchPlayers} /> : null}
 
       <PublicLiveNow matches={liveMatches} />
 
