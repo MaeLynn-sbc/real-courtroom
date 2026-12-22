@@ -256,6 +256,17 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     getCourtBookingWindow(courtHours, "Court 1", fridayForCopy).closeMinutes,
   );
 
+  // The price under a Fri/Sat card: Unliplay, or per game when the owner
+  // switched that night to regular play — promo prices on promo dates.
+  const peso = (cents: number) => `₱${cents / 100}`;
+  const nightPriceLabel = (regularPlay: boolean, promoNight: boolean) =>
+    regularPlay
+      ? promoNight
+        ? `${peso(openPlayPromo.gameRateCents)} / game · max ${peso(openPlayPromo.blockCapCents)} · ${openPlayPromo.name}`
+        : `${peso(openPlaySettings.weeknightGameRateCents)} / game`
+      : promoNight
+        ? `${peso(openPlayPromo.unliNightFeeCents)} unlimited · ${openPlayPromo.name}`
+        : "₱150 unlimited";
   const fridayDateValue = toLocalDateValue(fridayForCopy);
   const saturdayDateValue = toLocalDateValue(saturdayForCopy);
   const fridayNight = upcomingOpenPlayNights.find(
@@ -578,9 +589,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 {openPlayCardCopy(fridayCardState)}
               </p>
               <span className="font-jetbrains text-green mt-4 block text-[13px] font-bold">
-                {isPromoDateValue(openPlayPromo, fridayDateValue)
-                  ? `₱${openPlayPromo.unliNightFeeCents / 100} unlimited · ${openPlayPromo.name}`
-                  : "₱150 unlimited"}
+                {nightPriceLabel(fridayNight?.regularPlay ?? false, isPromoDateValue(openPlayPromo, fridayDateValue))}
               </span>
             </Link>
             <Link
@@ -597,9 +606,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 Same as Friday, bigger crowd. {openPlayCardCopy(saturdayCardState)}
               </p>
               <span className="font-jetbrains text-green mt-4 block text-[13px] font-bold">
-                {isPromoDateValue(openPlayPromo, saturdayDateValue)
-                  ? `₱${openPlayPromo.unliNightFeeCents / 100} unlimited · ${openPlayPromo.name}`
-                  : "₱150 unlimited"}
+                {nightPriceLabel(saturdayNight?.regularPlay ?? false, isPromoDateValue(openPlayPromo, saturdayDateValue))}
               </span>
             </Link>
           </div>
