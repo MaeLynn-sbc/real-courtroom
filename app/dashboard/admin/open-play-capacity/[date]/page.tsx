@@ -14,6 +14,7 @@ import { RegistrationRosterPanel } from "@/features/open-play-capacity/component
 import { RegularPlayHoursPanel } from "@/features/open-play-capacity/components/regular-play-hours-panel";
 import { RegularPlayToggle } from "@/features/open-play-capacity/components/regular-play-toggle";
 import { GameFormatToggle } from "@/features/open-play-capacity/components/game-format-toggle";
+import { LivePageRefresh } from "@/features/open-play-capacity/components/live-page-refresh";
 import { RotationBoard } from "@/features/open-play-capacity/components/rotation-board";
 import { StartTimeOverrideField } from "@/features/open-play-capacity/components/start-time-override-field";
 import { TabsPanel } from "@/features/open-play-capacity/components/tabs-panel";
@@ -248,6 +249,7 @@ export default async function OpenPlayNightPage({ params }: OpenPlayNightPagePro
       <div className="mx-auto flex max-w-4xl flex-col gap-6">
         {carryoverBanner ? <OpenTabsCarryoverBanner {...carryoverBanner} /> : null}
         {promoBanner}
+        <LivePageRefresh intervalSeconds={0} />
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <Link
@@ -377,12 +379,14 @@ export default async function OpenPlayNightPage({ params }: OpenPlayNightPagePro
   // Weeknight — BUILD-SPEC.md §0: no capacity, no waitlist, no
   // prepayment. Registration is optional and uncapped; most players just
   // walk in.
-  const [{ expected, checkedIn }, board, tabs, paymentMethods, products] = await Promise.all([
+  const [{ expected, checkedIn }, board, tabs, paymentMethods, products, refreshIntervalSeconds] = await Promise.all([
     openPlayCheckinService.getCheckInScreenData({ date }),
     openPlayRotationService.getRotationBoardData(date),
     playerTabService.listTabsForDate(date),
     saleService.listPaymentMethods(),
     productService.listActiveProducts(),
+    // Same owner-editable interval as the Fri/Sat screen and the TV.
+    settingsService.getDisplayRefreshIntervalSeconds(),
   ]);
   const carryoverBanner = await findCarryoverBanner(previousDate, previousDateValue);
   // A Fri/Sat switched to regular play: same screen as a weeknight, plus
@@ -393,6 +397,7 @@ export default async function OpenPlayNightPage({ params }: OpenPlayNightPagePro
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
       {carryoverBanner ? <OpenTabsCarryoverBanner {...carryoverBanner} /> : null}
         {promoBanner}
+      <LivePageRefresh intervalSeconds={refreshIntervalSeconds} />
       <div>
         {/* This regular-open-play branch has no list/roster page of its
             own to go "back" to the way Fri/Sat's own branch does
