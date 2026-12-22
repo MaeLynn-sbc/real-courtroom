@@ -111,7 +111,7 @@ export function OpenPlayPromoForm({ initial }: { initial: OpenPlayPromo }) {
               />
             </div>
           </div>
-          <p className="bg-muted rounded-md px-3 py-2 text-sm">{priceLadder(promo)}</p>
+          <p className="bg-primary/10 text-primary rounded-md px-3 py-2 text-sm font-medium">{priceLadder(promo)}</p>
         </section>
 
         <section className="flex flex-col gap-3">

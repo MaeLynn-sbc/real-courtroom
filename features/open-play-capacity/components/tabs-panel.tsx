@@ -316,7 +316,7 @@ export function TabsPanel({
                             {tab.gamesPlayed} game{tab.gamesPlayed === 1 ? "" : "s"}
                             {playTimes(tab) ? ` · ${playTimes(tab)}` : ""}
                             {tab.promo?.nightWaived ? (
-                              <span className="text-foreground font-medium"> · Night block waived</span>
+                              <span className="font-semibold text-pink-700"> · Night block waived</span>
                             ) : null}
                           </p>
                         </div>
