@@ -56,6 +56,7 @@
  */
 import "dotenv/config";
 
+import { HOLIDAY_PROMO, isHolidayPromoDate, unliNightFeeCents } from "../../lib/holiday-promo";
 import { prisma } from "../../lib/prisma";
 import { openPlayCapacityService } from "./open-play-capacity.service";
 import { openPlayCheckinService } from "./open-play-checkin.service";
@@ -166,9 +167,11 @@ async function main(): Promise<void> {
 
     const settlementSale = await prisma.sale.findFirst({ where: { playerTabId: tab!.tab.id } });
     assert(settlementSale, "expected settlement to create a Sale row");
+    // The holiday promo (lib/holiday-promo.ts) bills ₱25 a game on its dates.
+    const expectedGameCents = isHolidayPromoDate(friday!) ? HOLIDAY_PROMO.gameRateCents : openPlaySettings.weeknightGameRateCents;
     assert(
-      settlementSale!.amountCents === openPlaySettings.weeknightGameRateCents,
-      `expected settlement Sale amountCents ${openPlaySettings.weeknightGameRateCents}, got ${settlementSale!.amountCents}`,
+      settlementSale!.amountCents === expectedGameCents,
+      `expected settlement Sale amountCents ${expectedGameCents}, got ${settlementSale!.amountCents}`,
     );
     assert(settlementSale!.category === "OPEN_PLAY", `expected category OPEN_PLAY, got ${settlementSale!.category}`);
     assert(settlementSale!.employeeId === employee.id, "expected the Sale attributed to the settling employee");
@@ -194,9 +197,10 @@ async function main(): Promise<void> {
 
     const capacitySale = await prisma.sale.findUnique({ where: { openPlayNightRegistrationId: capacityRegistration.id } });
     assert(capacitySale, "expected the capacity registration to have its own ₱150 Sale");
+    const expectedFeeCents = unliNightFeeCents(friday!, openPlaySettings.friSatRegistrationFeeCents);
     assert(
-      capacitySale!.amountCents === openPlaySettings.friSatRegistrationFeeCents,
-      `expected the capacity Sale amountCents ${openPlaySettings.friSatRegistrationFeeCents}, got ${capacitySale!.amountCents}`,
+      capacitySale!.amountCents === expectedFeeCents,
+      `expected the capacity Sale amountCents ${expectedFeeCents}, got ${capacitySale!.amountCents}`,
     );
     console.log("PASS: the same player can also register for that Friday's unlimited capacity session — two independent registrations, neither blocks the other.");
 

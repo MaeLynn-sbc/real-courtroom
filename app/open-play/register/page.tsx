@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { unliNightFeeCents } from "@/lib/holiday-promo";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { PublicOpenPlayRegistrationForm } from "@/features/open-play-capacity/components/public-open-play-registration-form";
@@ -94,6 +95,7 @@ export default async function OpenPlayRegisterPage({ searchParams }: OpenPlayReg
       // second, independent count that could disagree with the card
       // someone clicked through from.
       remainingSeats: computeRemainingSeats(night.capacity, night.registeredCount),
+      feeCents: unliNightFeeCents(night.date, openPlaySettings.friSatRegistrationFeeCents),
     }));
 
   // QR/deep-link mode (?date=YYYY-MM-DD) — locks the form to exactly this

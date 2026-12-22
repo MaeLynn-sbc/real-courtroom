@@ -9,6 +9,7 @@ import {
   closeSessionInputSchema,
   settleTabInputSchema,
   voidLineItemInputSchema,
+  waiveNightBlockInputSchema,
   writeOffTabInputSchema,
   type AddAdjustmentInput,
   type AddProductLineItemInput,
@@ -16,6 +17,7 @@ import {
   type CloseSessionInput,
   type SettleTabInput,
   type VoidLineItemInput,
+  type WaiveNightBlockInput,
   type WriteOffTabInput,
 } from "@/features/open-play-capacity/schemas/player-tab.schema";
 import { requireEmployee, requireEmployeeWithOpenShift, requirePermission } from "@/lib/action-auth";
@@ -138,6 +140,28 @@ export async function addAdjustmentAction(input: AddAdjustmentInput): Promise<Pl
     return { error: null };
   } catch (error) {
     return { error: toActionError(error, { action: "addAdjustmentAction", userId: authz.userId }) };
+  }
+}
+
+// Holiday promo (lib/holiday-promo.ts): waive a player's night block,
+// e.g. they only arrived at 4–5 PM. Reason required.
+export async function waiveNightBlockAction(input: WaiveNightBlockInput): Promise<PlayerTabActionState> {
+  const authz = await requireOpenPlayManage();
+  if (!authz.ok) {
+    return { error: authz.error };
+  }
+
+  const parsed = waiveNightBlockInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid request." };
+  }
+
+  try {
+    await playerTabService.waiveNightBlock(parsed.data.tabId, parsed.data.reason, authz.userId);
+    revalidateOpenPlayCapacity();
+    return { error: null };
+  } catch (error) {
+    return { error: toActionError(error, { action: "waiveNightBlockAction", userId: authz.userId }) };
   }
 }
 

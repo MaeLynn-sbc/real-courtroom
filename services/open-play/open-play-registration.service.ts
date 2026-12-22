@@ -19,6 +19,7 @@ import { findMatchingPlayer, realPhone } from "@/services/player/player-match";
 import { playerService } from "@/services/player/player.service";
 import { saleService } from "@/services/sales/sale.service";
 import { settingsService } from "@/services/settings/settings.service";
+import { unliNightFeeCents } from "@/lib/holiday-promo";
 import { getSmsService } from "@/services/sms/sms-service.factory";
 import { OPEN_PLAY_SKILL_LEVEL_ORDER } from "@/types/open-play-skill-levels";
 import { SYSTEM_ROLES } from "@/types/roles";
@@ -217,10 +218,12 @@ async function lockSessionRow(
 // business rule in this app.
 export async function createOpenPlayRegistrationFeeSale(
   tx: Prisma.TransactionClient,
-  registration: { id: string; playerId: string | null; playerName: string },
+  registration: { id: string; playerId: string | null; playerName: string; date: Date },
   saleContext: RegisterWalkInSaleContext,
 ): Promise<void> {
-  const { friSatRegistrationFeeCents } = await settingsService.getOpenPlaySettings();
+  const settings = await settingsService.getOpenPlaySettings();
+  // Holiday promo (lib/holiday-promo.ts): ₱100 instead of the setting.
+  const friSatRegistrationFeeCents = unliNightFeeCents(registration.date, settings.friSatRegistrationFeeCents);
   if (friSatRegistrationFeeCents <= 0) {
     return;
   }
@@ -499,7 +502,7 @@ export class OpenPlayRegistrationService {
       if (saleContext && created.waitlistPos === null) {
         await createOpenPlayRegistrationFeeSale(
           tx,
-          { id: created.id, playerId: created.playerId, playerName: created.playerName },
+          { id: created.id, playerId: created.playerId, playerName: created.playerName, date: created.date },
           saleContext,
         );
       }
@@ -1171,7 +1174,7 @@ export class OpenPlayRegistrationService {
       });
       await createOpenPlayRegistrationFeeSale(
         tx,
-        { id: updated.id, playerId: updated.playerId, playerName: updated.playerName },
+        { id: updated.id, playerId: updated.playerId, playerName: updated.playerName, date: updated.date },
         saleContext,
       );
       return updated;
@@ -1211,7 +1214,7 @@ export class OpenPlayRegistrationService {
       }
       await createOpenPlayRegistrationFeeSale(
         tx,
-        { id: registration.id, playerId: registration.playerId, playerName: registration.playerName },
+        { id: registration.id, playerId: registration.playerId, playerName: registration.playerName, date: registration.date },
         saleContext,
       );
     });

@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatCurrency, formatRelativeTime } from "@/lib/utils";
+import { unliNightFeeCents } from "@/lib/holiday-promo";
 import { openPlayRegistrationPaymentProofService } from "@/services/open-play/open-play-registration-payment-proof.service";
 import { settingsService } from "@/services/settings/settings.service";
 import { OPEN_PLAY_SKILL_LEVELS } from "@/types/open-play-skill-levels";
@@ -31,7 +32,6 @@ export default async function OpenPlayVerifyPaymentsPage() {
     settingsService.getOpenPlaySettings(),
   ]);
   const now = Date.now();
-  const expectedAmountCents = openPlaySettings.friSatRegistrationFeeCents;
 
   return (
     <div className="flex flex-col gap-6">
@@ -64,6 +64,10 @@ export default async function OpenPlayVerifyPaymentsPage() {
             {proofs.map((proof) => {
               const elapsedMs = now - proof.submittedAt.getTime();
               const isOverThirtyMinutes = elapsedMs > THIRTY_MINUTES_MS;
+              const expectedAmountCents = unliNightFeeCents(
+                proof.registration.date,
+                openPlaySettings.friSatRegistrationFeeCents,
+              );
               const amountMismatches = proof.submittedAmountCents !== expectedAmountCents;
 
               return (

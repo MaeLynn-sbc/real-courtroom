@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { unliNightFeeCents } from "@/lib/holiday-promo";
 import { OpenPlayPaymentVerificationDetail } from "@/features/open-play-capacity/components/open-play-payment-verification-detail";
 import { openPlayRegistrationPaymentProofService } from "@/services/open-play/open-play-registration-payment-proof.service";
 import { settingsService } from "@/services/settings/settings.service";
@@ -26,5 +27,5 @@ export default async function VerifyOpenPlayPaymentDetailPage({ params }: Verify
     notFound();
   }
 
-  return <OpenPlayPaymentVerificationDetail proof={proof} expectedAmountCents={openPlaySettings.friSatRegistrationFeeCents} />;
+  return <OpenPlayPaymentVerificationDetail proof={proof} expectedAmountCents={unliNightFeeCents(proof.registration.date, openPlaySettings.friSatRegistrationFeeCents)} />;
 }

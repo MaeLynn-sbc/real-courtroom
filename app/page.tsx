@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 import Image from "next/image";
 import Link from "next/link";
 
+import { isHolidayPromoDateValue } from "@/lib/holiday-promo";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { CourtAvailabilityGrid } from "@/features/bookings/components/court-availability-grid";
@@ -575,7 +576,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 {openPlayCardCopy(fridayCardState)}
               </p>
               <span className="font-jetbrains text-green mt-4 block text-[13px] font-bold">
-                ₱150 unlimited
+                {isHolidayPromoDateValue(fridayDateValue) ? "₱100 unlimited · holiday promo" : "₱150 unlimited"}
               </span>
             </Link>
             <Link
@@ -592,7 +593,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 Same as Friday, bigger crowd. {openPlayCardCopy(saturdayCardState)}
               </p>
               <span className="font-jetbrains text-green mt-4 block text-[13px] font-bold">
-                ₱150 unlimited
+                {isHolidayPromoDateValue(saturdayDateValue) ? "₱100 unlimited · holiday promo" : "₱150 unlimited"}
               </span>
             </Link>
           </div>

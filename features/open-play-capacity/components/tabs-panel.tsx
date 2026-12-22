@@ -9,6 +9,7 @@ import {
   addAdjustmentAction,
   addProductLineItemAction,
   settleTabAction,
+  waiveNightBlockAction,
   writeOffTabAction,
 } from "@/actions/player-tab.actions";
 import { updateRegistrationDetailsAction } from "@/actions/open-play-registration.actions";
@@ -54,6 +55,24 @@ interface TabRow {
   }[];
   // Where the player is right now ("On Court 2", "Rack 3", "Waiting").
   placement?: string | null;
+  // Check-in time and when their last game ended (ISO strings).
+  startedAt?: string | null;
+  endedAt?: string | null;
+  // Set on a regular tab during the holiday promo (lib/holiday-promo.ts).
+  promo?: { nightWaived: boolean } | null;
+}
+
+const clockFormatter = new Intl.DateTimeFormat("en-PH", {
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+
+function playTimes(tab: TabRow): string | null {
+  if (!tab.startedAt && !tab.endedAt) return null;
+  const started = tab.startedAt ? `Started ${clockFormatter.format(new Date(tab.startedAt))}` : null;
+  const ended = tab.endedAt ? `Ended ${clockFormatter.format(new Date(tab.endedAt))}` : null;
+  return [started, ended].filter(Boolean).join(" · ");
 }
 
 interface ProductOption {
@@ -204,6 +223,22 @@ export function TabsPanel({
     });
   }
 
+  function handleWaiveNightBlock(tab: TabRow) {
+    const reason = window.prompt(
+      `Waive ${tab.playerName}'s night block (6 PM – 11 PM)? Night games become ₱0. Reason?`,
+    );
+    if (!reason?.trim()) return;
+    startTransition(async () => {
+      const result = await waiveNightBlockAction({ tabId: tab.id, reason: reason.trim() });
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Night block waived.");
+      refresh();
+    });
+  }
+
   function handleWriteOff(tabId: string) {
     const reason = window.prompt("Reason for writing off this tab?");
     if (!reason?.trim()) return;
@@ -279,6 +314,10 @@ export function TabsPanel({
                               </span>
                             ) : null}
                             {tab.gamesPlayed} game{tab.gamesPlayed === 1 ? "" : "s"}
+                            {playTimes(tab) ? ` · ${playTimes(tab)}` : ""}
+                            {tab.promo?.nightWaived ? (
+                              <span className="text-foreground font-medium"> · Night block waived</span>
+                            ) : null}
                           </p>
                         </div>
                         {/* Reported on an old, low-contrast laptop screen: the
@@ -328,6 +367,17 @@ export function TabsPanel({
                         >
                           Write off
                         </Button>
+                        {tab.promo && !tab.promo.nightWaived ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={isPending}
+                            onClick={() => handleWaiveNightBlock(tab)}
+                          >
+                            Waive night block
+                          </Button>
+                        ) : null}
                       </div>
                     </div>
 
@@ -494,7 +544,12 @@ export function TabsPanel({
             <div className="mt-2 flex flex-col gap-1">
               {otherTabs.map((tab) => (
                 <div key={tab.id} className="flex items-center justify-between gap-3 text-sm">
-                  <span>{tab.playerName}</span>
+                  <span>
+                    {tab.playerName}
+                    {playTimes(tab) ? (
+                      <span className="text-muted-foreground text-xs"> · {playTimes(tab)}</span>
+                    ) : null}
+                  </span>
                   <span className="flex items-center gap-2">
                     <Badge variant="outline">
                       {tab.status === "SETTLED" ? `Settled (${tab.settledVia})` : "Written off"}

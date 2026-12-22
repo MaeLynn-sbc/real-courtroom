@@ -28,6 +28,7 @@ import {
   isBeforeFridaySaturdayOpenPlayCutoff,
 } from "@/lib/court-hours";
 import { currentGameFormat } from "@/lib/game-format";
+import { HOLIDAY_PROMO, isHolidayPromoDate, unliNightFeeCents } from "@/lib/holiday-promo";
 import { shouldShowCarryoverBanner } from "@/lib/open-play-carryover";
 import { toSettlementPaymentMethodOptions } from "@/lib/settlement-payment-methods";
 import { serializeBoard } from "@/features/open-play-capacity/lib/serialize-rotation-board";
@@ -158,7 +159,21 @@ export default async function OpenPlayNightPage({ params }: OpenPlayNightPagePro
     settingsService.getOpenPlaySettings(),
     settingsService.getOpenPlayShortGame(),
   ]);
-  const gameFormat = currentGameFormat(openPlaySettings, shortGame);
+  const baseGameFormat = currentGameFormat(openPlaySettings, shortGame);
+  // Holiday promo (lib/holiday-promo.ts): walk-ins pay ₱25 a game, capped
+  // at ₱100 per block.
+  const promoDay = isHolidayPromoDate(date);
+  const gameFormat = promoDay ? { ...baseGameFormat, rateCents: HOLIDAY_PROMO.gameRateCents } : baseGameFormat;
+  const promoBanner = promoDay ? (
+    <div className="rounded-lg border border-pink-300 bg-pink-50 p-3 text-sm text-pink-950 dark:border-pink-800 dark:bg-pink-950 dark:text-pink-50">
+      <p className="font-semibold">{HOLIDAY_PROMO.name} · Unliplay ₱100</p>
+      <p>
+        Walk-ins: ₱25 a game, never more than ₱100 per block (7 AM – 6 PM, 6 PM – 11 PM).
+        Waive the night block on a player&apos;s tab if they came in late in the day.
+        {isCapacityNight ? " Tonight's prepaid Unliplay is ₱100." : ""}
+      </p>
+    </div>
+  ) : null;
   const gameFormatToggle = (
     <GameFormatToggle
       shortGame={shortGame}
@@ -223,6 +238,7 @@ export default async function OpenPlayNightPage({ params }: OpenPlayNightPagePro
     return (
       <div className="mx-auto flex max-w-4xl flex-col gap-6">
         {carryoverBanner ? <OpenTabsCarryoverBanner {...carryoverBanner} /> : null}
+        {promoBanner}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <Link
@@ -300,7 +316,7 @@ export default async function OpenPlayNightPage({ params }: OpenPlayNightPagePro
                     target={{ sessionId: session.id }}
                     players={players}
                     paymentMethods={toSettlementPaymentMethodOptions(paymentMethods)}
-                    friSatRegistrationFeeCents={openPlaySettings.friSatRegistrationFeeCents}
+                    friSatRegistrationFeeCents={unliNightFeeCents(date, openPlaySettings.friSatRegistrationFeeCents)}
                     seatsRemaining={session.capacity - occupiedCount}
                     waitlistEnabled={openPlaySettings.waitlistEnabled}
                   />
@@ -311,7 +327,7 @@ export default async function OpenPlayNightPage({ params }: OpenPlayNightPagePro
                   players={players}
                   paymentMethods={toSettlementPaymentMethodOptions(paymentMethods)}
                   weeknightGameRateCents={gameFormat.rateCents}
-                  friSatRegistrationFeeCents={openPlaySettings.friSatRegistrationFeeCents}
+                  friSatRegistrationFeeCents={unliNightFeeCents(date, openPlaySettings.friSatRegistrationFeeCents)}
                   seatsRemaining={session.capacity - occupiedCount}
                   waitlistEnabled={openPlaySettings.waitlistEnabled}
                 />
@@ -340,7 +356,7 @@ export default async function OpenPlayNightPage({ params }: OpenPlayNightPagePro
               capacity={session.capacity}
               seatsRemaining={session.capacity - occupiedCount}
               paymentMethods={toSettlementPaymentMethodOptions(paymentMethods)}
-              friSatRegistrationFeeCents={openPlaySettings.friSatRegistrationFeeCents}
+              friSatRegistrationFeeCents={unliNightFeeCents(date, openPlaySettings.friSatRegistrationFeeCents)}
               onlineWaitlist={onlineWaitlist}
             />
           }
@@ -367,6 +383,7 @@ export default async function OpenPlayNightPage({ params }: OpenPlayNightPagePro
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
       {carryoverBanner ? <OpenTabsCarryoverBanner {...carryoverBanner} /> : null}
+        {promoBanner}
       <div>
         {/* This regular-open-play branch has no list/roster page of its
             own to go "back" to the way Fri/Sat's own branch does
@@ -429,9 +446,15 @@ function serializeTabs(
     gamesPlayed: number;
     items: TabItemView[];
     placement: string | null;
+    startedAt: Date | null;
+    endedAt: Date | null;
+    promo: { nightWaived: boolean } | null;
   })[],
 ) {
   return tabs.map((tab) => ({
+    startedAt: tab.startedAt ? tab.startedAt.toISOString() : null,
+    endedAt: tab.endedAt ? tab.endedAt.toISOString() : null,
+    promo: tab.promo,
     id: tab.id,
     registrationId: tab.registrationId,
     playerName: tab.playerName,

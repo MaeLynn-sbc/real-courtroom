@@ -41,6 +41,8 @@ export interface PublicOpenPlayNight {
   // uses, computed once in page.tsx from the same getUpcomingNights data
   // both pages already fetch — never a second, independent count.
   remainingSeats: number;
+  // This night's fee when it differs from the usual one (holiday promo).
+  feeCents?: number;
 }
 
 interface PublicOpenPlayRegistrationFormValues {
@@ -295,7 +297,7 @@ export function PublicOpenPlayRegistrationForm({
           </p>
           <OpenPlayRegistrationProofForm
             registrationId={step.registrationId}
-            expectedAmountCents={registrationFeeCents}
+            expectedAmountCents={selectedNight?.feeCents ?? registrationFeeCents}
             gcashInfo={gcashInfo}
             contactPhone={contactPhone}
             contactFacebookUrl={contactFacebookUrl}

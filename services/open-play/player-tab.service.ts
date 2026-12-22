@@ -2,6 +2,12 @@ import { logger } from "@/lib/logger";
 import { gameChargeDescription } from "@/lib/game-charge-description";
 import { getPlacementsForDate } from "@/services/open-play/player-placement";
 import { isPracticeDate } from "@/lib/practice";
+import {
+  holidayPromoBlock,
+  holidayPromoGamePriceCents,
+  isHolidayPromoDate,
+  NIGHT_BLOCK_WAIVER_DESCRIPTION,
+} from "@/lib/holiday-promo";
 import { prisma } from "@/lib/prisma";
 import type { PlayerTab, Prisma, TabLineItem } from "@/lib/generated/prisma/client";
 import { equipmentService } from "@/services/equipment/equipment.service";
@@ -177,7 +183,10 @@ export class PlayerTabService {
       return;
     }
 
-    const price = tab.gameRateCents === 0 ? 0 : (gameRateCents ?? tab.gameRateCents);
+    let price = tab.gameRateCents === 0 ? 0 : (gameRateCents ?? tab.gameRateCents);
+    if (tab.gameRateCents !== 0 && isHolidayPromoDate(tab.date)) {
+      price = await this.holidayPromoGamePrice(tx, tab.id, gameAssignmentId);
+    }
     await tx.tabLineItem.create({
       data: {
         tabId: tab.id,
@@ -189,6 +198,98 @@ export class PlayerTabService {
         gameAssignmentId,
       },
     });
+  }
+
+  // Holiday promo (lib/holiday-promo.ts): ₱25 a game, capped at ₱100 per
+  // block. The block is the one the game started in; a waived night
+  // block bills ₱0.
+  private async holidayPromoGamePrice(
+    tx: Prisma.TransactionClient,
+    tabId: string,
+    gameAssignmentId: string,
+  ): Promise<number> {
+    const assignment = await tx.gameAssignment.findUnique({
+      where: { id: gameAssignmentId },
+      select: { startedAt: true },
+    });
+    const block = holidayPromoBlock(assignment?.startedAt ?? new Date());
+    const items = await tx.tabLineItem.findMany({
+      where: { tabId, voidsLineItemId: null },
+      include: {
+        voidedByItems: { select: { id: true } },
+        gameAssignment: { select: { startedAt: true } },
+      },
+    });
+    const active = items.filter((item) => item.voidedByItems.length === 0);
+    if (
+      block === "NIGHT" &&
+      active.some((item) => item.type === "ADJUSTMENT" && item.description === NIGHT_BLOCK_WAIVER_DESCRIPTION)
+    ) {
+      return 0;
+    }
+    const chargedInBlock = active
+      .filter(
+        (item) =>
+          item.type === "GAME" &&
+          holidayPromoBlock(item.gameAssignment?.startedAt ?? item.createdAt) === block,
+      )
+      .reduce((sum, item) => sum + item.amountCents, 0);
+    return holidayPromoGamePriceCents(chargedInBlock);
+  }
+
+  // Holiday promo: staff waive a player's night block (e.g. they only
+  // arrived at 4–5 PM). Credits back the night games already charged and
+  // makes the rest of tonight's games ₱0. Reason required, like any
+  // adjustment; voiding this adjustment undoes the waiver.
+  async waiveNightBlock(tabId: string, reason: string, actorUserId: string): Promise<TabLineItem> {
+    if (!reason.trim()) {
+      throw new Error("A reason is required to waive the night block.");
+    }
+    const lineItem = await prisma.$transaction(async (tx) => {
+      const tab = await this.lockAndCheckTabOpen(tx, tabId);
+      if (!isHolidayPromoDate(tab.date) || tab.gameRateCents === 0) {
+        throw new Error("Only a regular open play tab during the holiday promo has a night block to waive.");
+      }
+      const items = await tx.tabLineItem.findMany({
+        where: { tabId, voidsLineItemId: null },
+        include: {
+          voidedByItems: { select: { id: true } },
+          gameAssignment: { select: { startedAt: true } },
+        },
+      });
+      const active = items.filter((item) => item.voidedByItems.length === 0);
+      if (active.some((item) => item.type === "ADJUSTMENT" && item.description === NIGHT_BLOCK_WAIVER_DESCRIPTION)) {
+        throw new Error("The night block is already waived on this tab.");
+      }
+      const nightChargedCents = active
+        .filter(
+          (item) =>
+            item.type === "GAME" &&
+            holidayPromoBlock(item.gameAssignment?.startedAt ?? item.createdAt) === "NIGHT",
+        )
+        .reduce((sum, item) => sum + item.amountCents, 0);
+      return tx.tabLineItem.create({
+        data: {
+          tabId,
+          type: "ADJUSTMENT",
+          description: NIGHT_BLOCK_WAIVER_DESCRIPTION,
+          qtyOrGames: 1,
+          unitPriceCents: -nightChargedCents,
+          amountCents: -nightChargedCents,
+          reason: reason.trim(),
+          createdByUserId: actorUserId,
+        },
+      });
+    });
+
+    await this.writeAuditLog({
+      actorUserId,
+      action: "player_tab.night_block_waived",
+      entityType: "PlayerTab",
+      entityId: tabId,
+      newValues: { amountCents: lineItem.amountCents, reason: lineItem.reason },
+    });
+    return lineItem;
   }
 
   // Hardening phase fix (BUILD-SPEC.md §0 process rule): shared by
@@ -670,11 +771,15 @@ export class PlayerTabService {
       gamesPlayed: number;
       items: TabItemView[];
       placement: string | null;
+      startedAt: Date | null;
+      endedAt: Date | null;
+      promo: { nightWaived: boolean } | null;
     })[]
   > {
     const tabs = await prisma.playerTab.findMany({
       where: { date },
       include: {
+        registration: { select: { checkedInAt: true } },
         lineItems: {
           include: {
             voidedByItems: { select: { id: true } },
@@ -699,6 +804,9 @@ export class PlayerTabService {
       gamesPlayed: number;
       items: TabItemView[];
       placement: string | null;
+      startedAt: Date | null;
+      endedAt: Date | null;
+      promo: { nightWaived: boolean } | null;
     })[] = [];
     for (const tab of tabs) {
       const totalCents = tab.lineItems.reduce((sum, item) => sum + item.amountCents, 0);
@@ -728,7 +836,29 @@ export class PlayerTabService {
           amountCents: item.amountCents,
           time: item.type === "GAME" ? null : itemTimeFormatter.format(item.createdAt),
         }));
-      const { lineItems: _lineItems, ...tabFields } = tab;
+      // Started / ended (owner, 2026-12-22): check-in time, and when
+      // their last finished game ended.
+      const lastGame = await prisma.gameAssignment.findFirst({
+        where: {
+          status: "DONE",
+          endedAt: { not: null },
+          participants: { some: { registrationId: tab.registrationId } },
+        },
+        orderBy: { endedAt: "desc" },
+        select: { endedAt: true },
+      });
+      const promo =
+        tab.gameRateCents !== 0 && isHolidayPromoDate(tab.date)
+          ? {
+              nightWaived: tab.lineItems.some(
+                (item) =>
+                  item.type === "ADJUSTMENT" &&
+                  item.description === NIGHT_BLOCK_WAIVER_DESCRIPTION &&
+                  item.voidedByItems.length === 0,
+              ),
+            }
+          : null;
+      const { lineItems: _lineItems, registration, ...tabFields } = tab;
       void _lineItems;
       results.push({
         ...tabFields,
@@ -736,6 +866,9 @@ export class PlayerTabService {
         gamesPlayed,
         items,
         placement: placements.get(tab.registrationId) ?? null,
+        startedAt: registration.checkedInAt,
+        endedAt: lastGame?.endedAt ?? null,
+        promo,
       });
     }
     return results;

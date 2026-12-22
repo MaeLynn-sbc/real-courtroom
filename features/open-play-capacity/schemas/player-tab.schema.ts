@@ -39,6 +39,13 @@ export const addAdjustmentInputSchema = z.object({
 
 export type AddAdjustmentInput = z.infer<typeof addAdjustmentInputSchema>;
 
+export const waiveNightBlockInputSchema = z.object({
+  tabId: z.string().min(1),
+  reason: z.string().min(1, "A reason is required.").max(500),
+});
+
+export type WaiveNightBlockInput = z.infer<typeof waiveNightBlockInputSchema>;
+
 export const voidLineItemInputSchema = z.object({
   tabId: z.string().min(1),
   lineItemId: z.string().min(1),
