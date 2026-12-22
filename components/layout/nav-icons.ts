@@ -25,6 +25,7 @@ import {
   Sparkles,
   Store,
   Sun,
+  Tag,
   Settings,
   TrendingDown,
   Trophy,
@@ -81,6 +82,7 @@ export const NAV_ICONS: Record<string, typeof LayoutDashboard> = {
   // Previously absent from BOTH maps, so these rendered bare everywhere.
   "/dashboard/admin/special-events": Sparkles,
   "/dashboard/admin/open-play-schedule": CalendarClock,
+  "/dashboard/admin/promo": Tag,
   "/dashboard/payroll": Coins,
   "/dashboard/admin/tv-display": MonitorPlay,
   "/dashboard/sales": Store,

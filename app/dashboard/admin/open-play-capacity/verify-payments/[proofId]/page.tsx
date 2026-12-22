@@ -18,14 +18,15 @@ interface VerifyOpenPlayPaymentDetailPageProps {
 
 export default async function VerifyOpenPlayPaymentDetailPage({ params }: VerifyOpenPlayPaymentDetailPageProps) {
   const { proofId } = await params;
-  const [proof, openPlaySettings] = await Promise.all([
+  const [proof, openPlaySettings, promo] = await Promise.all([
     openPlayRegistrationPaymentProofService.getProofById(proofId),
     settingsService.getOpenPlaySettings(),
+    settingsService.getOpenPlayPromo(),
   ]);
 
   if (!proof) {
     notFound();
   }
 
-  return <OpenPlayPaymentVerificationDetail proof={proof} expectedAmountCents={unliNightFeeCents(proof.registration.date, openPlaySettings.friSatRegistrationFeeCents)} />;
+  return <OpenPlayPaymentVerificationDetail proof={proof} expectedAmountCents={unliNightFeeCents(promo, proof.registration.date, openPlaySettings.friSatRegistrationFeeCents)} />;
 }

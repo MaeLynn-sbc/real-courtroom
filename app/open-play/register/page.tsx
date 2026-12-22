@@ -55,7 +55,7 @@ export default async function OpenPlayRegisterPage({ searchParams }: OpenPlayReg
   }
 
   const courtHours = await settingsService.getCourtHours();
-  const [upcomingNights, capacityDefaults, openPlaySettings, gcashInfo, businessInfo] =
+  const [upcomingNights, capacityDefaults, openPlaySettings, gcashInfo, businessInfo, promo] =
     await Promise.all([
       openPlayCapacityService.getUpcomingNights(
         UPCOMING_NIGHTS_COUNT,
@@ -70,6 +70,7 @@ export default async function OpenPlayRegisterPage({ searchParams }: OpenPlayReg
       // already uses (app/book/page.tsx), not a second copy.
       settingsService.getGcashPaymentInfo(),
       settingsService.getBusinessInfo(),
+      settingsService.getOpenPlayPromo(),
     ]);
 
   // Filtered by the per-day toggle and the per-date block — NOT by the
@@ -95,7 +96,7 @@ export default async function OpenPlayRegisterPage({ searchParams }: OpenPlayReg
       // second, independent count that could disagree with the card
       // someone clicked through from.
       remainingSeats: computeRemainingSeats(night.capacity, night.registeredCount),
-      feeCents: unliNightFeeCents(night.date, openPlaySettings.friSatRegistrationFeeCents),
+      feeCents: unliNightFeeCents(promo, night.date, openPlaySettings.friSatRegistrationFeeCents),
     }));
 
   // QR/deep-link mode (?date=YYYY-MM-DD) — locks the form to exactly this

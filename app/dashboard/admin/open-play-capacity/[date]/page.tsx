@@ -28,7 +28,7 @@ import {
   isBeforeFridaySaturdayOpenPlayCutoff,
 } from "@/lib/court-hours";
 import { currentGameFormat } from "@/lib/game-format";
-import { HOLIDAY_PROMO, isHolidayPromoDate, unliNightFeeCents } from "@/lib/holiday-promo";
+import { formatPromoTime, isPromoDate, unliNightFeeCents } from "@/lib/holiday-promo";
 import { shouldShowCarryoverBanner } from "@/lib/open-play-carryover";
 import { toSettlementPaymentMethodOptions } from "@/lib/settlement-payment-methods";
 import { serializeBoard } from "@/features/open-play-capacity/lib/serialize-rotation-board";
@@ -154,23 +154,32 @@ export default async function OpenPlayNightPage({ params }: OpenPlayNightPagePro
     ? await openPlayCapacityService.getOrCreateSessionForDate(date)
     : null;
   const isCapacityNight = nightSession !== null && !nightSession.regularPlay;
-  const [players, openPlaySettings, shortGame] = await Promise.all([
+  const [players, openPlaySettings, shortGame, promo] = await Promise.all([
     playerService.listPlayers("regulars").then(toRegistrablePlayers),
     settingsService.getOpenPlaySettings(),
     settingsService.getOpenPlayShortGame(),
+    settingsService.getOpenPlayPromo(),
   ]);
   const baseGameFormat = currentGameFormat(openPlaySettings, shortGame);
-  // Holiday promo (lib/holiday-promo.ts): walk-ins pay ₱25 a game, capped
-  // at ₱100 per block.
-  const promoDay = isHolidayPromoDate(date);
-  const gameFormat = promoDay ? { ...baseGameFormat, rateCents: HOLIDAY_PROMO.gameRateCents } : baseGameFormat;
+  // Promo (lib/holiday-promo.ts, Administration → Promo): walk-ins pay the
+  // promo's per-game rate, capped per block.
+  const promoDay = isPromoDate(promo, date);
+  const gameFormat = promoDay ? { ...baseGameFormat, rateCents: promo.gameRateCents } : baseGameFormat;
+  const peso = (cents: number) => `₱${(cents / 100).toLocaleString("en-PH")}`;
   const promoBanner = promoDay ? (
     <div className="rounded-lg border border-pink-300 bg-pink-50 p-3 text-sm text-pink-950 dark:border-pink-800 dark:bg-pink-950 dark:text-pink-50">
-      <p className="font-semibold">{HOLIDAY_PROMO.name} · Unliplay ₱100</p>
+      <p className="font-semibold">
+        {promo.name} · Unliplay {peso(promo.blockCapCents)}
+      </p>
       <p>
-        Walk-ins: ₱25 a game, never more than ₱100 per block (7 AM – 6 PM, 6 PM – 11 PM).
-        Waive the night block on a player&apos;s tab if they came in late in the day.
-        {isCapacityNight ? " Tonight's prepaid Unliplay is ₱100." : ""}
+        Walk-ins: {peso(promo.gameRateCents)} a game, never more than {peso(promo.blockCapCents)} per
+        block ({formatPromoTime(promo.dayStartTime)} – {formatPromoTime(promo.nightStartTime)},{" "}
+        {formatPromoTime(promo.nightStartTime)} – {formatPromoTime(promo.nightEndTime)}).
+        {promo.lateCheckInTime
+          ? ` Checked in from ${formatPromoTime(promo.lateCheckInTime)}: all games count as the night block.`
+          : ""}{" "}
+        You can also waive a player&apos;s night block on their tab.
+        {isCapacityNight ? ` Tonight's prepaid Unliplay is ${peso(promo.unliNightFeeCents)}.` : ""}
       </p>
     </div>
   ) : null;
@@ -316,7 +325,7 @@ export default async function OpenPlayNightPage({ params }: OpenPlayNightPagePro
                     target={{ sessionId: session.id }}
                     players={players}
                     paymentMethods={toSettlementPaymentMethodOptions(paymentMethods)}
-                    friSatRegistrationFeeCents={unliNightFeeCents(date, openPlaySettings.friSatRegistrationFeeCents)}
+                    friSatRegistrationFeeCents={unliNightFeeCents(promo, date, openPlaySettings.friSatRegistrationFeeCents)}
                     seatsRemaining={session.capacity - occupiedCount}
                     waitlistEnabled={openPlaySettings.waitlistEnabled}
                   />
@@ -327,7 +336,7 @@ export default async function OpenPlayNightPage({ params }: OpenPlayNightPagePro
                   players={players}
                   paymentMethods={toSettlementPaymentMethodOptions(paymentMethods)}
                   weeknightGameRateCents={gameFormat.rateCents}
-                  friSatRegistrationFeeCents={unliNightFeeCents(date, openPlaySettings.friSatRegistrationFeeCents)}
+                  friSatRegistrationFeeCents={unliNightFeeCents(promo, date, openPlaySettings.friSatRegistrationFeeCents)}
                   seatsRemaining={session.capacity - occupiedCount}
                   waitlistEnabled={openPlaySettings.waitlistEnabled}
                 />
@@ -356,7 +365,7 @@ export default async function OpenPlayNightPage({ params }: OpenPlayNightPagePro
               capacity={session.capacity}
               seatsRemaining={session.capacity - occupiedCount}
               paymentMethods={toSettlementPaymentMethodOptions(paymentMethods)}
-              friSatRegistrationFeeCents={unliNightFeeCents(date, openPlaySettings.friSatRegistrationFeeCents)}
+              friSatRegistrationFeeCents={unliNightFeeCents(promo, date, openPlaySettings.friSatRegistrationFeeCents)}
               onlineWaitlist={onlineWaitlist}
             />
           }

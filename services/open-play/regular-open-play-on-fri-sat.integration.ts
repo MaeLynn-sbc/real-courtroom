@@ -56,7 +56,7 @@
  */
 import "dotenv/config";
 
-import { HOLIDAY_PROMO, isHolidayPromoDate, unliNightFeeCents } from "../../lib/holiday-promo";
+import { isPromoDate, unliNightFeeCents } from "../../lib/holiday-promo";
 import { prisma } from "../../lib/prisma";
 import { openPlayCapacityService } from "./open-play-capacity.service";
 import { openPlayCheckinService } from "./open-play-checkin.service";
@@ -167,8 +167,9 @@ async function main(): Promise<void> {
 
     const settlementSale = await prisma.sale.findFirst({ where: { playerTabId: tab!.tab.id } });
     assert(settlementSale, "expected settlement to create a Sale row");
-    // The holiday promo (lib/holiday-promo.ts) bills ₱25 a game on its dates.
-    const expectedGameCents = isHolidayPromoDate(friday!) ? HOLIDAY_PROMO.gameRateCents : openPlaySettings.weeknightGameRateCents;
+    // An open play promo (lib/holiday-promo.ts) bills its own per-game rate on its dates.
+    const promo = await settingsService.getOpenPlayPromo();
+    const expectedGameCents = isPromoDate(promo, friday!) ? promo.gameRateCents : openPlaySettings.weeknightGameRateCents;
     assert(
       settlementSale!.amountCents === expectedGameCents,
       `expected settlement Sale amountCents ${expectedGameCents}, got ${settlementSale!.amountCents}`,
@@ -197,7 +198,7 @@ async function main(): Promise<void> {
 
     const capacitySale = await prisma.sale.findUnique({ where: { openPlayNightRegistrationId: capacityRegistration.id } });
     assert(capacitySale, "expected the capacity registration to have its own ₱150 Sale");
-    const expectedFeeCents = unliNightFeeCents(friday!, openPlaySettings.friSatRegistrationFeeCents);
+    const expectedFeeCents = unliNightFeeCents(await settingsService.getOpenPlayPromo(), friday!, openPlaySettings.friSatRegistrationFeeCents);
     assert(
       capacitySale!.amountCents === expectedFeeCents,
       `expected the capacity Sale amountCents ${expectedFeeCents}, got ${capacitySale!.amountCents}`,

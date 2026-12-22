@@ -96,6 +96,8 @@ export const dashboardNavGroups: DashboardNavGroup[] = [
       // Owner (2026-10-01): which hours Courts 1-3 run open play instead
       // of bookings, every day.
       { title: "Open Play Schedule", href: "/dashboard/admin/open-play-schedule" },
+      // Owner (2026-12-22): promo prices for open play (lib/holiday-promo.ts).
+      { title: "Promo", href: "/dashboard/admin/promo" },
       { title: "Employees", href: "/dashboard/admin/employees" },
       { title: "Roles", href: "/dashboard/admin/roles" },
       { title: "Payroll", href: "/dashboard/payroll" },

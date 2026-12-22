@@ -221,9 +221,12 @@ export async function createOpenPlayRegistrationFeeSale(
   registration: { id: string; playerId: string | null; playerName: string; date: Date },
   saleContext: RegisterWalkInSaleContext,
 ): Promise<void> {
-  const settings = await settingsService.getOpenPlaySettings();
-  // Holiday promo (lib/holiday-promo.ts): ₱100 instead of the setting.
-  const friSatRegistrationFeeCents = unliNightFeeCents(registration.date, settings.friSatRegistrationFeeCents);
+  const [settings, promo] = await Promise.all([
+    settingsService.getOpenPlaySettings(),
+    settingsService.getOpenPlayPromo(),
+  ]);
+  // Promo (lib/holiday-promo.ts): the promo's Unliplay fee on promo nights.
+  const friSatRegistrationFeeCents = unliNightFeeCents(promo, registration.date, settings.friSatRegistrationFeeCents);
   if (friSatRegistrationFeeCents <= 0) {
     return;
   }

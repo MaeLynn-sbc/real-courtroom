@@ -27,9 +27,10 @@ export const dynamic = "force-dynamic";
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
 
 export default async function OpenPlayVerifyPaymentsPage() {
-  const [proofs, openPlaySettings] = await Promise.all([
+  const [proofs, openPlaySettings, promo] = await Promise.all([
     openPlayRegistrationPaymentProofService.listPendingProofs(),
     settingsService.getOpenPlaySettings(),
+    settingsService.getOpenPlayPromo(),
   ]);
   const now = Date.now();
 
@@ -65,6 +66,7 @@ export default async function OpenPlayVerifyPaymentsPage() {
               const elapsedMs = now - proof.submittedAt.getTime();
               const isOverThirtyMinutes = elapsedMs > THIRTY_MINUTES_MS;
               const expectedAmountCents = unliNightFeeCents(
+                promo,
                 proof.registration.date,
                 openPlaySettings.friSatRegistrationFeeCents,
               );

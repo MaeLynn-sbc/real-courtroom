@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { currentGameFormat } from "@/lib/game-format";
+import { DEFAULT_OPEN_PLAY_PROMO, type OpenPlayPromo } from "@/lib/holiday-promo";
 import type {
   BookingCommunicationSettings,
   BusinessInfo,
@@ -217,6 +218,8 @@ const PRACTICE_TAKEOVER_RTV_KEY = "practice.takeoverRtv";
 // ₱30 (lib/game-format.ts); off (no row, the default) = the regular
 // targetGameMinutes / weeknightGameRateCents.
 const OPEN_PLAY_SHORT_GAME_KEY = "openPlay.shortGame";
+// Open play promo (lib/holiday-promo.ts), owner-editable at Administration → Promo.
+const OPEN_PLAY_PROMO_KEY = "openPlay.promo";
 
 // SMS master switch (owner decision, 2026-08-28, revised the same day).
 // Defaults to OFF. The owner wants TWO deliberate actions between a
@@ -572,6 +575,14 @@ export class SettingsService {
 
   async setOpenPlayClosedShowsFull(value: boolean, actorUserId: string) {
     return this.setBooleanFlag(OPEN_PLAY_CLOSED_SHOWS_FULL_KEY, value, actorUserId);
+  }
+
+  async getOpenPlayPromo(): Promise<OpenPlayPromo> {
+    return this.getMergedJsonValue(OPEN_PLAY_PROMO_KEY, DEFAULT_OPEN_PLAY_PROMO);
+  }
+
+  async setOpenPlayPromo(value: OpenPlayPromo, actorUserId: string) {
+    return this.setJsonValue(OPEN_PLAY_PROMO_KEY, value, actorUserId);
   }
 
   async getOpenPlayShortGame(): Promise<boolean> {
